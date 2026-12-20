@@ -184,8 +184,8 @@ button.small {
   height: 15px;
 }
 .logo {
-  width: 34px;
-  height: 37px;
+  width: 44px;
+  height: 44px;
   flex: none;
 }
 .container {
@@ -796,8 +796,8 @@ dialog .settings .field {
     gap: 7px;
   }
   .logo {
-    width: 29px;
-    height: 31px;
+    width: 32px;
+    height: 32px;
   }
   nav {
     gap: 6px;
@@ -1043,6 +1043,18 @@ dialog .settings .field {
 }
 .luna .bar-inner h1 {
   gap: 8px;
+}
+@media (max-width: 359px) {
+  .bar-inner {
+    gap: 6px;
+  }
+  .luna .bar-inner h1 {
+    font-size: 17px;
+    gap: 5px;
+  }
+  nav .mini {
+    padding-inline: 6px;
+  }
 }
 .luna .mini {
   background: #1c1c28;
