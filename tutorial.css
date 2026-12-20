@@ -1,0 +1,439 @@
+#tutorialDialog {
+  --guide-accent: #bfa6ff;
+  --guide-mint: #60f7da;
+  --guide-secondary: #c7c5db;
+  container: tutorial / inline-size;
+  width: min(728px, calc(100% - 24px));
+  max-height: calc(100dvh - 24px);
+  padding: 0;
+  border: 1px solid #3e3e55;
+  border-radius: 12px;
+  background: #191928;
+  overscroll-behavior: contain;
+  font-variant-numeric: tabular-nums;
+}
+body:has(#tutorialDialog[open]) {
+  overflow: hidden;
+}
+.tutorial-head,
+.tutorial-map-head,
+.tutorial-readings,
+.tutorial-guide,
+.tutorial-actions {
+  display: flex;
+  align-items: center;
+}
+.tutorial-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 12px 17px 12px 23px;
+  gap: 14px;
+  background: #191928;
+}
+#tutorialTitle {
+  font-size: 18px;
+  margin-right: auto;
+}
+.tutorial-progress {
+  color: var(--guide-secondary);
+  font-size: 14px;
+  word-spacing: 2px;
+}
+#tutorialStep {
+  color: var(--guide-accent);
+  font-size: 18px;
+}
+#tutorialDialog .ghost {
+  width: auto;
+  height: 36px;
+  padding: 0 8px;
+  margin: 0;
+  color: var(--guide-secondary);
+  gap: 5px;
+  font-size: 13px;
+}
+#tutorialBack:not([hidden]) + .close {
+  margin-left: -10px;
+}
+#tutorialDialog .ghost svg,
+.tutorial-map-head svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.tutorial-track {
+  display: flex;
+  gap: 4px;
+}
+.tutorial-track i {
+  flex: 1;
+  height: 3px;
+  background: #3e3e55;
+}
+.tutorial-track .complete {
+  background: var(--guide-accent);
+}
+
+/* 배경과 감지용 원본 미니맵은 별개다. 점선과 미니맵은 같은 너비를 기준으로 배치한다. */
+.tutorial-scene {
+  --map-width: clamp(165px, 36%, 282px);
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  place-items: center;
+  min-height: clamp(248px, 56.25cqw, 409px);
+  padding-block: 12px;
+  user-select: none;
+  -webkit-user-select: none;
+  overflow: hidden;
+}
+.tutorial-game {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: #1b1a21 url(./assets/tutorial/night-rune.webp) center / cover no-repeat;
+  pointer-events: none;
+}
+#tutorialDialog[data-stage="6"] .tutorial-game {
+  background-image: url(./assets/tutorial/night-clear.webp);
+}
+.tutorial-game img {
+  display: block;
+  width: var(--map-width);
+  height: auto;
+  box-shadow: 1px 4px 14px #0006;
+}
+#tutorialDialog:not([data-stage="1"]) #tutorialMap:not([hidden]) {
+  box-shadow: 0 8px 24px #08081a55, 0 0 0 100vmax #080720a3;
+}
+#tutorialMap {
+  width: min(83%, 505px);
+  padding: 0 15px 12px;
+  border: 1px solid #525775;
+  border-radius: 9px;
+  background: #191928;
+}
+.tutorial-map-head {
+  height: 41px;
+  gap: 7px;
+  font-size: 14px;
+  font-weight: 665;
+}
+.tutorial-map-head svg,
+#tutorialScore {
+  color: var(--guide-accent);
+}
+#tutorialScore {
+  margin-left: auto;
+  font-size: 13px;
+}
+#tutorialRegion {
+  position: relative;
+}
+#tutorialCanvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  image-rendering: pixelated;
+}
+#tutorialDialog[data-stage="1"] #tutorialMap {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: var(--map-width);
+  aspect-ratio: 288 / 216;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  touch-action: none;
+}
+#tutorialDialog[data-stage="1"] :is(.tutorial-map-head, #tutorialCanvas),
+#tutorialDialog:not([data-stage="1"]) :is(.tutorial-outline, .tutorial-cursor),
+#tutorialSelection:not([hidden]) + .tutorial-cursor {
+  display: none;
+}
+#tutorialDialog[data-stage="1"] #tutorialRegion {
+  position: absolute;
+  inset: var(--map-inset);
+  cursor: crosshair;
+}
+.tutorial-outline,
+#tutorialSelection {
+  position: absolute;
+  pointer-events: none;
+  border: 2px solid var(--guide-mint);
+}
+.tutorial-outline {
+  inset: 0;
+  border-style: dashed;
+  box-shadow: 0 0 0 2px #0c152bbb;
+}
+.tutorial-outline::before,
+.tutorial-outline::after {
+  content: "";
+  position: absolute;
+  width: 9px;
+  height: 9px;
+  background: var(--guide-mint);
+  border-radius: 2px;
+  box-shadow: 0 0 0 2px #141623;
+}
+.tutorial-outline::before {
+  top: -5px;
+  left: -5px;
+}
+.tutorial-outline::after {
+  bottom: -5px;
+  right: -5px;
+}
+.tutorial-cursor {
+  position: absolute;
+  right: -20px;
+  bottom: -22px;
+  width: 26px;
+  height: 31px;
+  fill: white;
+  stroke: #111322;
+  stroke-width: 2.6;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+#tutorialSelection {
+  background: #29fad526;
+}
+#tutorialDialog[data-stage="2"] #tutorialRegion {
+  cursor: crosshair;
+  overflow: hidden;
+}
+#tutorialRune {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  background: transparent;
+  border: 1px dashed transparent;
+  cursor: crosshair;
+  outline-offset: -3px;
+}
+#tutorialRune:hover {
+  border-color: var(--guide-secondary);
+}
+.tutorial-readings {
+  margin-top: 10px;
+  gap: 6px;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  font-size: 13px;
+}
+.tutorial-readings .switch {
+  display: flex;
+  align-items: center;
+  min-height: 30px;
+}
+#tutorialColor,
+#tutorialThreshold {
+  color: var(--guide-secondary);
+}
+#tutorialColor::before {
+  content: "";
+  display: inline-block;
+  vertical-align: middle;
+  width: 12px;
+  height: 12px;
+  margin-right: 7px;
+  background: var(--rune-color);
+  border-radius: 3px;
+}
+#tutorialStatus {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  max-width: calc(100% - var(--map-width) - 22px);
+  padding: 12px 19px;
+  background: #18182af5;
+  border: 1px solid #55546b;
+  border-radius: 9px;
+  box-shadow: 0 5px 18px #06061566;
+  text-align: center;
+  font-size: clamp(14px, 2.5cqw, 18px);
+  font-weight: 600;
+  line-height: 1.35;
+}
+#tutorialStatusText {
+  display: block;
+  margin-bottom: 7px;
+  line-height: 1.2;
+}
+#tutorialDialog[data-stage="5"] #tutorialStatusText {
+  color: #ff9c9a;
+  font-size: clamp(21px, 4cqw, 32px);
+}
+#tutorialDialog[data-stage="6"] #tutorialClock {
+  color: var(--guide-mint);
+  font-size: clamp(23px, 4cqw, 32px);
+  line-height: 1.1;
+}
+#tutorialResult {
+  display: block;
+  margin-top: 5px;
+  font-size: 13px;
+  font-weight: 530;
+  color: var(--guide-secondary);
+}
+.tutorial-guide {
+  padding: 14px 22px;
+  background: #1d1d2d;
+  border-top: 1px solid #3e3e55;
+  gap: 16px;
+}
+.tutorial-person {
+  position: relative;
+  flex: none;
+  width: 60px;
+  height: 84px;
+  overflow: hidden;
+  transform: scaleX(-1);
+}
+.tutorial-person img {
+  position: absolute;
+  top: -57px;
+  left: -57px;
+}
+.tutorial-message {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.tutorial-message b {
+  font-size: 14px;
+  color: var(--guide-accent);
+}
+#tutorialHint {
+  margin-top: 4px;
+  font-size: 16px;
+  line-height: 1.55;
+  text-wrap: pretty;
+}
+#tutorialHint.retry {
+  color: #ffcb8c;
+}
+#tutorialDialog[data-stage="6"] #tutorialHint {
+  font-size: 15px;
+}
+.tutorial-actions {
+  gap: 8px;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+#tutorialAction {
+  height: 40px;
+  padding-inline: 15px;
+  border-color: #666182;
+}
+#tutorialAction.primary {
+  border-color: transparent;
+  background: var(--guide-accent);
+}
+#tutorialAction.primary:hover {
+  background: #d0beff;
+}
+#tutorialSound[aria-pressed="true"] {
+  color: var(--guide-accent);
+}
+#tutorialSound[aria-pressed="true"] .muted,
+#tutorialSound[aria-pressed="false"] .audible {
+  display: none;
+}
+@container tutorial (max-width: 550px) {
+  .tutorial-head {
+    padding: 7px 10px 7px 14px;
+    gap: 10px;
+  }
+  #tutorialTitle {
+    font-size: 16px;
+  }
+  .tutorial-scene {
+    --map-width: clamp(158px, 45%, 211px);
+  }
+  #tutorialMap {
+    width: 90%;
+    padding: 0 12px 11px;
+  }
+  #tutorialStatus {
+    top: 8px;
+    right: 8px;
+    padding: 9px;
+    max-width: calc(100% - var(--map-width) - 14px);
+  }
+  .tutorial-guide {
+    display: grid;
+    grid-template-columns: 54px minmax(0, 1fr);
+    gap: 10px 12px;
+    padding: 12px 16px;
+  }
+  .tutorial-person {
+    width: 54px;
+    height: 77px;
+  }
+  .tutorial-person img {
+    width: 164px;
+    height: 164px;
+    top: -52px;
+    left: -52px;
+  }
+  .tutorial-actions {
+    grid-column: 1 / -1;
+  }
+  #tutorialHint {
+    font-size: 15px;
+  }
+}
+@container tutorial (max-width: 400px) {
+  #tutorialDialog .close span {
+    display: none;
+  }
+  .tutorial-head {
+    gap: 8px;
+  }
+  #tutorialDialog .ghost {
+    padding-inline: 5px;
+    gap: 2px;
+  }
+  .tutorial-progress {
+    word-spacing: 0;
+  }
+  .tutorial-game {
+    background-position: 54% center;
+  }
+  #tutorialStatus div {
+    font-size: 13px;
+  }
+  .tutorial-readings {
+    font-size: 12px;
+  }
+  #tutorialDialog[data-stage="6"] #tutorialHint {
+    font-size: 14px;
+    line-height: 1.45;
+  }
+}
+@media (max-height: 640px) {
+  .tutorial-scene {
+    min-height: clamp(202px, min(56.25cqw, 100dvh - 240px), 409px);
+  }
+  .tutorial-guide {
+    padding-block: 10px;
+  }
+}
+@media (pointer: coarse) {
+  #tutorialDialog button,
+  .tutorial-readings .switch {
+    min-height: 44px;
+    min-width: 44px;
+  }
+}

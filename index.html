@@ -7,6 +7,7 @@
     <title>찍계는 안된다이~~~</title>
     <link rel="icon" href="./assets/guide-face.svg" type="image/svg+xml" sizes="any" />
     <link rel="stylesheet" href="./luna.css" />
+    <link rel="stylesheet" href="./tutorial.css" />
   </head>
   <body class="luna">
     <header class="bar">
@@ -113,7 +114,7 @@
               </svg>
               <span>공유 중지</span>
             </button>
-            <button id="samplePreviewBtn" aria-pressed="false">
+            <button id="tutorialBtn" aria-haspopup="dialog" aria-controls="tutorialDialog">
               <svg
                 class="ico i-play"
                 aria-hidden="true"
@@ -126,20 +127,7 @@
               >
                 <polygon points="6 3 20 12 6 21 6 3" />
               </svg>
-              <svg
-                class="ico i-x"
-                aria-hidden="true"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.8"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-              >
-                <path d="M18 6 6 18" />
-                <path d="m6 6 12 12" />
-              </svg>
-              <span>샘플 보기</span>
+              <span>튜토리얼</span>
             </button>
           </div>
         </div>
@@ -215,13 +203,7 @@
                 </svg>
                 감지 영역
               </h2>
-              <span class="matches">
-                <span class="live-match">
-                  일치
-                  <b id="liveCountInfo">0 px</b>
-                </span>
-                <b id="samplePreviewInfo" hidden></b>
-              </span>
+              <span class="matches">일치 <b id="liveCountInfo">0 px</b></span>
             </div>
             <div id="previewBox">
               <div class="empty">
@@ -961,9 +943,85 @@
         </a>
       </div>
     </dialog>
+    <dialog id="tutorialDialog" aria-label="대적자의 룬 감지 튜토리얼" aria-describedby="tutorialHint">
+      <div class="tutorial-head">
+        <span class="tutorial-progress"><b id="tutorialStep">1</b> / 6</span>
+        <h2 id="tutorialTitle" aria-live="polite">감지 영역 지정</h2>
+        <button id="tutorialBack" class="ghost" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 6-6 6 6 6" /></svg>
+          이전
+        </button>
+        <button class="ghost close" aria-label="튜토리얼 종료">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg>
+          <span>종료</span>
+        </button>
+      </div>
+      <div class="tutorial-track" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+      <div class="tutorial-scene">
+        <div class="tutorial-game" aria-hidden="true">
+          <img id="tutorialRuneMap" width="288" height="216" alt="" draggable="false" />
+          <img id="tutorialClearMap" width="288" height="216" alt="" draggable="false" hidden />
+        </div>
+        <div id="tutorialMap">
+          <div class="tutorial-map-head">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M3 5h5M3 5v5m18-5h-5m5 0v5M3 19h5m-5 0v-5m18 5h-5m5 0v-5" />
+            </svg>
+            감지 영역
+            <span id="tutorialScore" hidden></span>
+          </div>
+          <div id="tutorialRegion" role="group" aria-label="연습용 미니맵">
+            <canvas id="tutorialCanvas" width="262" height="103" aria-label="밤의 길 1 미니맵에서 선택한 감지 영역"></canvas>
+            <button id="tutorialRune" aria-label="보라색 룬 가운데 선택" hidden></button>
+            <div class="tutorial-outline" aria-hidden="true"></div>
+            <div id="tutorialSelection" hidden></div>
+            <svg class="tutorial-cursor" viewBox="0 0 32 38" aria-hidden="true">
+              <path d="M3 2 3 29 10 22 15.8 34.2 21.3 31.7 15.7 19.6 26 19.6Z" />
+            </svg>
+          </div>
+          <div class="tutorial-readings" hidden>
+            <label class="switch">
+              <input id="tutorialHighlight" type="checkbox" role="switch" />
+              감지 픽셀 표시
+            </label>
+            <span id="tutorialColor"></span>
+            <span id="tutorialThreshold" hidden>최소 픽셀 수 <b></b></span>
+          </div>
+        </div>
+        <div id="tutorialStatus" hidden>
+          <strong id="tutorialStatusText"></strong>
+          <div><span id="tutorialElapsed">감지 후 </span><b id="tutorialClock"></b></div>
+          <span id="tutorialResult"></span>
+        </div>
+      </div>
+      <div class="tutorial-guide">
+        <div class="tutorial-person" aria-hidden="true">
+          <img src="./assets/guide.png" width="180" height="180" alt="" draggable="false" />
+        </div>
+        <div class="tutorial-message">
+          <b>대적자</b>
+          <p id="tutorialHint" role="status"></p>
+        </div>
+        <div class="tutorial-actions">
+          <button class="ghost" id="tutorialSound" aria-label="튜토리얼 알림음" aria-pressed="false" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M4 9h3l5-4v14l-5-4H4z" />
+              <path class="muted" d="m17 10 5 5m0-5-5 5" />
+              <path class="audible" d="M16 9q3 3 0 6m3-9q6 6 0 12" />
+            </svg>
+            <span>소리 꺼짐</span>
+          </button>
+          <button class="ghost" id="tutorialAgain" hidden>다시 연습</button>
+          <button id="tutorialAction" autofocus>영역 자동 선택</button>
+        </div>
+      </div>
+      <audio id="tutorialAudio" preload="none" src="./alert.mp3"></audio>
+    </dialog>
     <canvas id="scanCanvas" hidden></canvas>
     <div id="notice" role="status" hidden></div>
     <audio id="alertAudio" preload="auto" src="./alert.mp3"></audio>
     <script src="./rune-alert.js"></script>
+    <script defer src="./assets/tutorial/minimaps.js"></script>
+    <script defer src="./tutorial.js"></script>
   </body>
 </html>

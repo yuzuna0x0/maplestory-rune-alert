@@ -278,26 +278,21 @@ nav .mini {
   fill: currentColor;
   stroke-width: 1px;
 }
-#samplePreviewBtn .i-x,
-.sampling #samplePreviewBtn .i-play,
 #testSoundBtn .i-square,
 #testSoundBtn.playing .i-play {
   display: none;
 }
-.sampling #samplePreviewBtn .i-x,
 #testSoundBtn.playing .i-square {
   display: block;
 }
-body:is(.sharing, .pending) :is(#startBtn, #samplePreviewBtn),
+body:is(.sharing, .pending) :is(#startBtn, #tutorialBtn),
 body:not(.sharing, .pending) #stopBtn {
   display: none;
 }
 [hidden],
 body:not(.sharing) .stage,
 .sharing .empty,
-.sampling .empty,
-.sampling .live-match,
-body:not(.sharing, .sampling) :is(#previewCanvas, .preview-hint) {
+body:not(.sharing) :is(#previewCanvas, .preview-hint) {
   display: none !important;
 }
 .stage {
@@ -390,9 +385,6 @@ video {
   color: var(--text);
   margin-left: 3px;
 }
-#samplePreviewInfo {
-  color: var(--accent);
-}
 #previewBox {
   border-radius: var(--round);
   position: relative;
@@ -404,7 +396,7 @@ video {
   display: grid;
   place-items: center;
 }
-body:not(.sharing, .sampling) #previewBox {
+body:not(.sharing) #previewBox {
   background-image: radial-gradient(
     circle at center,
     color-mix(in srgb, var(--muted) 17%, transparent) 0.85px,
@@ -991,13 +983,13 @@ main.container {
 .hero #statusHint {
   color: #c2bfd6;
 }
-.hero #samplePreviewBtn {
+.hero #tutorialBtn {
   background: #ffffff0d;
   border-color: #ffffff26;
   backdrop-filter: blur(9px);
   color: #eeebff;
 }
-.hero #samplePreviewBtn:hover {
+.hero #tutorialBtn:hover {
   background: #ffffff1f;
 }
 .hero #startBtn {

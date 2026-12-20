@@ -43,15 +43,14 @@ const scanCtx = scanCanvas.getContext("2d", { willReadFrequently: true });
 const previewCanvas = document.getElementById("previewCanvas");
 const previewCtx = previewCanvas.getContext("2d");
 const highlightPixels = document.getElementById("highlightPixels");
-const samplePreviewBtn = document.getElementById("samplePreviewBtn");
-const samplePreviewInfo = document.getElementById("samplePreviewInfo");
+const tutorialBtn = document.getElementById("tutorialBtn");
 let previewFrame = null;
-let showingSample = false;
 
 const startBtn = document.getElementById("startBtn");
 const stopBtn = document.getElementById("stopBtn");
 let stream = null;
 let pendingShare = null;
+let checkCaptureSize = null;
 let timerId = null;
 let blinkTimerId = null;
 let blinkWhite = false;
@@ -62,6 +61,7 @@ let normRegion = null;
 let useDefaultRegion = true;
 let targetRgb = [212, 109, 240];
 let prevFound = false;
+let playbackSource = null; // "rune" 또는 "preview"
 let remainingRepeats = 0;
 let audioObjectUrl = null;
 let audioRevision = 0;
@@ -76,7 +76,7 @@ let foundSinceTs = null; // 현재 룬이 처음 감지된 시각(ms)
 let nextRuneAt = null; // 다음 룬 예정 시각(ms)
 let popupSub = null;
 const subText = document.getElementById("subText");
-let lastAlertAt = 0;
+let lastAlertAt = null;
 
 const remindSecInput = document.getElementById("remindSecInput");
 
@@ -170,9 +170,7 @@ function syncStatusDisplay() {
       ? "룬 없음"
       : pendingShare
         ? "창 선택 중"
-        : showingSample
-          ? "샘플 확인 중"
-          : "감지 대기 중";
+        : "감지 대기 중";
   const fontSize = fontRange.value + "px";
   fontSizeText.textContent = fontSize;
   statusText.style.setProperty("--status-size", fontSize);
@@ -185,7 +183,6 @@ function syncStatusDisplay() {
   statusBox.classList.toggle("found", currentFound);
   document.body.classList.toggle("found", currentFound);
   document.body.classList.toggle("pulse", currentFound && blinkWhite);
-  document.body.classList.toggle("sampling", showingSample);
   document.body.classList.toggle("sharing", Boolean(stream));
   document.body.classList.toggle("pending", Boolean(pendingShare));
   const detail = document.getElementById("statusHint");
@@ -195,15 +192,13 @@ function syncStatusDisplay() {
       ? "공유 화면에서 미니맵을 드래그해 감지 영역을 지정하세요."
       : pendingShare
         ? "브라우저에서 메이플스토리 창을 선택해 주세요."
-        : showingSample
-          ? "샘플에서 색을 클릭해 감지 픽셀 수를 확인하세요."
-          : "메이플스토리 창을 공유하면 룬이 나타날 때 알려드려요.";
+        : "메이플스토리 창을 공유하면 룬이 나타날 때 알려드려요.";
   updateSubText();
   if (popupWin && !popupWin.closed && popupLabel) {
     popupLabel.textContent = text;
     popupLabel.style.color = currentFound ? "#ff897e" : "#fafafa";
     const fitWidth = stream ? "26vw" : "15vw";
-    popupLabel.style.fontSize = "min(" + fontSize + ", " + fitWidth + ", 60vh)";
+    popupLabel.style.fontSize = "min(" + fontSize + ", " + fitWidth + ", 50vh)";
     popupWin.document.body.style.backgroundColor =
       currentFound && blinkWhite && !matchMedia("(prefers-reduced-motion: reduce)").matches
         ? "#511f32"
@@ -251,8 +246,9 @@ function openOrFocusPopup() {
               transition: background-color 0.08s linear;
             }
             #popSub {
-              margin-top: 8px;
-              font-size: 20px;
+              margin-top: min(8px, 5vh);
+              font-size: min(20px, 8vw, 18vh);
+              line-height: 1.25;
               font-weight: 600;
               color: #8f8ba6;
               user-select: none;
@@ -324,8 +320,7 @@ function showAudioStatus(text, warning = false) {
 }
 
 function useAudio(url = null, name = "기본 알림음") {
-  remainingRepeats = 0;
-  alertAudio.pause();
+  stopPlayback();
   if (audioObjectUrl) URL.revokeObjectURL(audioObjectUrl);
   audioObjectUrl = url;
   alertAudio.src = url || DEFAULT_AUDIO_SRC;
@@ -435,37 +430,44 @@ alertAudio.addEventListener("error", () => {
     resetAudioBtn.hidden = false;
     showAudioStatus("파일을 재생할 수 없어 기본음을 사용해요.", true);
   } else {
+    stopPlayback();
     showAudioStatus("기본음을 불러오지 못했어요. 다른 파일을 선택해 주세요.", true);
   }
 });
 
-function playSequence(count) {
-  if (!alertAudio.src) return;
-  remainingRepeats = count;
+function stopPlayback() {
+  playbackSource = null;
+  remainingRepeats = 0;
   alertAudio.pause();
+}
+
+function playSequence(source, count = readNumber(repeatInput)) {
+  if (!alertAudio.src) return;
+  playbackSource = source;
+  remainingRepeats = count;
   alertAudio.currentTime = 0;
-  alertAudio.play().catch((err) => console.warn("오디오 재생 실패:", err));
+  alertAudio.play().catch((err) => {
+    if (alertAudio.paused) stopPlayback();
+    if (err.name !== "AbortError") console.warn("오디오 재생 실패:", err);
+  });
 }
 
 alertAudio.addEventListener("ended", () => {
-  remainingRepeats -= 1;
-  if (remainingRepeats > 0) {
-    alertAudio.currentTime = 0;
-    alertAudio.play().catch((err) => console.warn("반복 재생 실패:", err));
-  }
+  if (!playbackSource || !alertAudio.ended) return;
+  if (remainingRepeats > 1) playSequence(playbackSource, remainingRepeats - 1);
+  else stopPlayback();
 });
 
 testSoundBtn.addEventListener("click", () => {
-  if (!alertAudio.paused) {
-    remainingRepeats = 0;
-    alertAudio.pause();
+  if (playbackSource) {
+    stopPlayback();
     return;
   }
   if (!alertAudio.src || alertAudio.error) {
     alert("알림 소리 파일을 불러오지 못했어요. 알림 소리에서 소리 파일을 선택해 주세요.");
     return;
   }
-  playSequence(readNumber(repeatInput));
+  playSequence("preview");
 });
 
 function setTargetRgb(r, g, b) {
@@ -602,16 +604,15 @@ function fmtMs(ms) {
 // 감지 후 시간 / 다음 룬 카운트다운 표시 (메인 + 팝업)
 function updateSubText() {
   const now = Date.now();
+  const timeLeft = nextRuneAt ? nextRuneAt - now : getCycleMs();
+  const timeText = (timeLeft < 0 ? "+" : "") + fmtMs(Math.abs(timeLeft));
   let text = "";
   if (currentFound && foundSinceTs) {
     text = `감지 후 ${fmtMs(now - foundSinceTs)}`;
   } else if (nextRuneAt) {
-    const remain = nextRuneAt - now;
-    text = remain >= 0 ? `다음 룬까지 ${fmtMs(remain)}` : `예정 시간 경과 +${fmtMs(-remain)}`;
+    text = (timeLeft < 0 ? "예정 시간 경과 " : "다음 룬까지 ") + timeText;
   }
-  const timeLeft = nextRuneAt ? nextRuneAt - now : getCycleMs();
   const clock = document.getElementById("timerDisplay");
-  const timeText = (timeLeft < 0 ? "+" : "") + fmtMs(timeLeft);
   if (clock.textContent !== timeText) clock.textContent = timeText;
   document.getElementById("cycleClearBtn").disabled = !nextRuneAt;
   const startLabel = document.querySelector("#cycleStartBtn span");
@@ -631,6 +632,7 @@ function setShareState(message) {
   el.classList.toggle("on", !!stream);
   el.querySelector("b").textContent = message;
   startBtn.disabled = !!stream || !!pendingShare;
+  tutorialBtn.disabled = startBtn.disabled;
   stopBtn.disabled = !stream && (!pendingShare || pendingShare.cancelled);
   stopBtn.querySelector("span").textContent = stream ? "공유 중지" : "선택 취소";
   eyedropBtn.disabled = !stream;
@@ -645,6 +647,7 @@ function stopSharing() {
     return;
   }
   stopTimer();
+  checkCaptureSize = null;
   if (stream) {
     stream.getTracks().forEach((t) => t.stop());
     stream = null;
@@ -658,12 +661,11 @@ function stopSharing() {
   selBox.style.display = "none";
   clearPreview();
   setShareState("공유 중지됨");
-  remainingRepeats = 0;
-  alertAudio.pause();
+  stopPlayback();
   prevFound = false;
   currentFound = false;
   missCount = 0;
-  lastAlertAt = 0;
+  lastAlertAt = null;
   foundSinceTs = null;
   liveCountInfo.textContent = 0 + " px";
   stopBlinkLoop();
@@ -685,6 +687,58 @@ eyedropBtn.addEventListener("click", () => {
 intervalInput.addEventListener("input", restartTimer);
 fontRange.addEventListener("input", syncStatusDisplay);
 
+// 미리보기 크기는 CSS로만 제한하고 공유 영상은 원본 해상도를 우선한다.
+const CAPTURE_VIDEO = {
+  resizeMode: { ideal: "none" },
+  frameRate: { ideal: 30, max: 60 },
+};
+
+function createCaptureSizeCheck(track) {
+  if (!track.getCapabilities || !track.applyConstraints) return null;
+  let nextCheck = 0;
+  let lastRequest = "";
+  let tabPixelRatio = null;
+  let pending = false;
+
+  // 공유 창을 키워도 수신 영상 크기가 그대로이면 video의 resize 이벤트가 오지 않는다.
+  return async (frameWidth, frameHeight) => {
+    const now = performance.now();
+    if (pending || now < nextCheck || track.readyState !== "live") return;
+    nextCheck = now + 1000;
+    try {
+      // Chrome에서 탭을 다시 줄이면 이전 요청 크기에 맞춰 탭을 확대 렌더링할 수 있다.
+      const settings = track.getSettings?.();
+      if (tabPixelRatio && settings?.screenPixelRatio > tabPixelRatio) {
+        tabPixelRatio = null;
+        lastRequest = "";
+        pending = true;
+        await track.applyConstraints(CAPTURE_VIDEO);
+        return;
+      }
+      const caps = track.getCapabilities();
+      const width = caps.width?.max;
+      const height = caps.height?.max;
+      if (!width || !height || width < frameWidth || height < frameHeight) return;
+      // 영상 인코딩 시 홀수 크기를 짝수로 맞춘 1px 차이는 무시한다.
+      if (width - frameWidth <= 1 && height - frameHeight <= 1) {
+        lastRequest = "";
+        return;
+      }
+      const target = width + "x" + height;
+      if (target === lastRequest) return;
+      lastRequest = target;
+      pending = true;
+      await track.applyConstraints({ ...CAPTURE_VIDEO, width: { ideal: width }, height: { ideal: height } });
+      if (settings?.displaySurface === "browser") tabPixelRatio = settings.screenPixelRatio;
+    } catch (err) {
+      if (!pending) nextCheck = Infinity;
+      if (track.readyState === "live") console.warn("현재 공유 해상도를 유지합니다.", err);
+    } finally {
+      pending = false;
+    }
+  };
+}
+
 startBtn.addEventListener("click", async () => {
   if (pendingShare || stream) return;
   if (!navigator.mediaDevices?.getDisplayMedia) {
@@ -698,7 +752,7 @@ startBtn.addEventListener("click", async () => {
   let message = "공유 중지됨";
   try {
     const captured = await navigator.mediaDevices.getDisplayMedia({
-      video: { frameRate: { ideal: 30, max: 60 } },
+      video: CAPTURE_VIDEO,
       audio: false,
     });
     const track = captured.getVideoTracks()[0];
@@ -707,6 +761,7 @@ startBtn.addEventListener("click", async () => {
       return;
     }
     stream = captured;
+    checkCaptureSize = createCaptureSizeCheck(track);
     clearPreview();
     track.addEventListener(
       "ended",
@@ -788,13 +843,27 @@ function choosePixel(r, g, b) {
 
 function clearPreview() {
   previewFrame = null;
-  showingSample = false;
-  samplePreviewBtn.disabled = !!stream;
-  samplePreviewBtn.querySelector("span").textContent = "샘플 보기";
-  samplePreviewBtn.setAttribute("aria-pressed", "false");
-  samplePreviewInfo.hidden = true;
-  syncStatusDisplay();
   previewCtx.clearRect(0, 0, previewCanvas.width, previewCanvas.height);
+}
+
+// 공유 화면과 튜토리얼은 같은 픽셀 판정만 사용하고, 색상과 표시용 버퍼는 따로 관리한다.
+function countRunePixels(data, rgb, tol, highlighted) {
+  let matched = 0;
+  for (let i = 0; i < data.length; i += 4) {
+    if (
+      Math.abs(data[i] - rgb[0]) <= tol &&
+      Math.abs(data[i + 1] - rgb[1]) <= tol &&
+      Math.abs(data[i + 2] - rgb[2]) <= tol
+    ) {
+      matched++;
+      if (highlighted) {
+        highlighted[i] = 0;
+        highlighted[i + 1] = 255;
+        highlighted[i + 2] = 224;
+      }
+    }
+  }
+  return matched;
 }
 
 function renderPreview() {
@@ -802,28 +871,10 @@ function renderPreview() {
   const { data, width, height } = previewFrame;
   const tol = readNumber(document.getElementById("tolInput"));
   const highlighted = highlightPixels.checked ? new ImageData(new Uint8ClampedArray(data), width, height) : null;
-  let matched = 0;
-  for (let i = 0; i < data.length; i += 4) {
-    if (
-      Math.abs(data[i] - targetRgb[0]) <= tol &&
-      Math.abs(data[i + 1] - targetRgb[1]) <= tol &&
-      Math.abs(data[i + 2] - targetRgb[2]) <= tol
-    ) {
-      matched++;
-      if (highlighted) {
-        highlighted.data[i] = 0;
-        highlighted.data[i + 1] = 255;
-        highlighted.data[i + 2] = 224;
-      }
-    }
-  }
-
+  const matched = countRunePixels(data, targetRgb, tol, highlighted?.data);
   if (previewCanvas.width !== width) previewCanvas.width = width;
   if (previewCanvas.height !== height) previewCanvas.height = height;
   previewCtx.putImageData(highlighted || previewFrame, 0, 0);
-  if (showingSample) {
-    samplePreviewInfo.textContent = `일치 ${matched} px`;
-  }
   return matched;
 }
 
@@ -832,35 +883,6 @@ highlightPixels.addEventListener("change", () => {
   saveSettings();
 });
 document.getElementById("tolInput").addEventListener("input", renderPreview);
-samplePreviewBtn.addEventListener("click", () => {
-  if (stream) return;
-  if (showingSample) {
-    clearPreview();
-    return;
-  }
-  scanCanvas.width = 114;
-  scanCanvas.height = 48;
-  scanCtx.fillStyle = "#222939";
-  scanCtx.fillRect(0, 0, 114, 48);
-  scanCtx.fillStyle = "#65758b";
-  scanCtx.fillRect(5, 37, 104, 2);
-  scanCtx.fillRect(13, 26, 32, 2);
-  scanCtx.fillRect(54, 20, 42, 2);
-  scanCtx.fillRect(39, 28, 2, 9);
-  scanCtx.fillStyle = "#f7cf68";
-  scanCtx.fillRect(24, 22, 4, 4);
-  scanCtx.fillStyle = "#b558c9";
-  scanCtx.fillRect(72, 11, 7, 7);
-  scanCtx.fillStyle = "#d46df0";
-  scanCtx.fillRect(73, 12, 5, 5);
-  previewFrame = scanCtx.getImageData(0, 0, 114, 48);
-  showingSample = true;
-  samplePreviewBtn.querySelector("span").textContent = "샘플 닫기";
-  samplePreviewBtn.setAttribute("aria-pressed", "true");
-  samplePreviewInfo.hidden = false;
-  syncStatusDisplay();
-  renderPreview();
-});
 
 stageWrap.addEventListener("pointerdown", (e) => {
   if (!e.isPrimary || e.button !== 0) return;
@@ -938,6 +960,7 @@ function scanFrame() {
     liveCountInfo.textContent = 0 + " px";
     return;
   }
+  checkCaptureSize?.(srcW, srcH);
 
   const sx = Math.max(0, Math.floor(normRegion.x * srcW));
   const sy = Math.max(0, Math.floor(normRegion.y * srcH));
@@ -969,29 +992,30 @@ function scanFrame() {
 
   if (found) {
     if (!prevFound) {
-      // 새로 감지됨: 즉시 알림 + 재알림 타이머 시작
-      lastAlertAt = now;
       foundSinceTs = Date.now();
       nextRuneAt = null;
       startBlinkLoop();
-      playSequence(readNumber(repeatInput));
     } else {
-      // 계속 감지 중: 간격이 지날 때마다 무제한 재알림 (0이면 끔)
-      const remindSec = readNumber(remindSecInput);
-      if (remindSec > 0 && now - lastAlertAt >= remindSec * 1000) {
-        lastAlertAt = now;
-        playSequence(readNumber(repeatInput));
-      }
       syncStatusDisplay();
+    }
+
+    // 첫 알림은 미리 듣기가 끝날 때까지 기다리고, 재생 중 겹치는 재알림은 건너뛴다.
+    const remindSec = readNumber(remindSecInput);
+    const firstReady = lastAlertAt === null && !playbackSource;
+    const reminderDue = lastAlertAt !== null && remindSec > 0 && now - lastAlertAt >= remindSec * 1000;
+    if (firstReady || reminderDue) {
+      lastAlertAt = now;
+      if (!playbackSource) playSequence("rune");
     }
   } else {
     if (prevFound) {
       // 룬이 사라짐 = 해제한 것으로 보고 다음 룬 카운트다운 시작
+      if (playbackSource === "rune") stopPlayback();
       foundSinceTs = null;
       nextRuneAt = Date.now() + getCycleMs();
     }
     stopBlinkLoop();
-    lastAlertAt = 0;
+    lastAlertAt = null;
   }
   prevFound = found;
 }
@@ -1202,12 +1226,6 @@ function reflectSound() {
   testSoundBtn.classList.toggle("playing", on);
 }
 ["play", "pause", "ended", "emptied"].forEach((event) => alertAudio.addEventListener(event, reflectSound));
-samplePreviewBtn.addEventListener("click", () => {
-  if (!showingSample) return;
-  const preview = byId("previewBox");
-  const box = preview.getBoundingClientRect();
-  if (box.bottom > innerHeight || box.top < 0) preview.scrollIntoView({ block: "center", behavior: "smooth" });
-});
 window.addEventListener("pagehide", () => {
   if (stream || pendingShare) stopSharing();
   if (popupWin && !popupWin.closed) popupWin.close();
