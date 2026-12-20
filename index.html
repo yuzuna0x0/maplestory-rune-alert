@@ -53,6 +53,14 @@
       </div>
     </header>
     <main class="container">
+      <img
+        class="resting-character"
+        src="./assets/resting-character.png"
+        width="86"
+        height="54"
+        alt="배너 위에 엎드린 캐릭터"
+        draggable="false"
+      />
       <section class="hero">
         <div class="art"></div>
         <div class="companions" role="img" aria-label="달빛 아래 나란히 선 은발의 캐릭터와 대적자">
@@ -491,7 +499,7 @@
           <div class="settings" id="panel1" hidden>
             <input id="audioFile" type="file" accept="audio/*" hidden />
             <div class="field sound">
-              <button class="choose-file" title="이 세션에서 사용할 알림음 선택">
+              <button class="choose-file" title="알림음 파일 선택" aria-describedby="audioStatus">
                 <svg
                   class="ico i-music-2"
                   aria-hidden="true"
@@ -505,7 +513,7 @@
                   <circle cx="8" cy="18" r="4" />
                   <path d="M12 18V2l7 4" />
                 </svg>
-                <span id="audioSourceInfo"></span>
+                <span id="audioSourceInfo">기본 알림음</span>
                 <svg
                   class="ico i-folder-open"
                   aria-hidden="true"
@@ -603,7 +611,10 @@
               </div>
             </div>
             <div class="field">
-              <label for="remindSecInput">재알림 간격</label>
+              <label for="remindSecInput">
+                재알림 간격
+                <small>0초면 끔</small>
+              </label>
               <div class="stepper">
                 <button aria-label="재알림 간격 줄이기" data-input="remindSecInput" data-step="-5">
                   <svg
@@ -648,7 +659,10 @@
                 </button>
               </div>
             </div>
-            <p class="hint">재알림은 0초로 끌 수 있어요. 선택한 파일은 새로고침하면 초기화돼요.</p>
+            <div class="hint audio-note">
+              <span id="audioStatus" role="status">선택한 파일은 이 브라우저에만 저장돼요.</span>
+              <button id="resetAudioBtn" class="ghost" type="button" hidden>기본음 복원</button>
+            </div>
           </div>
           <div class="settings" id="panel2" hidden>
             <div class="field countdown">
@@ -904,7 +918,10 @@
             </p>
           </div>
         </article>
-        <p class="hint">설정은 이 브라우저에 저장돼요. 직접 선택한 알림음은 새로고침하면 초기화돼요.</p>
+        <p class="hint">
+          설정과 선택한 알림음은 이 브라우저에만 저장돼요. 알림음 탭에서 ‘기본음 복원’을 누르면 저장한 소리 파일을
+          지울 수 있어요.
+        </p>
         <a
           class="github-help"
           href="https://github.com/yuzuna0x0/maplestory-rune-alert/blob/main/README.md#사용법"

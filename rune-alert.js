@@ -31,6 +31,8 @@ const sizeHome = sizeControl.parentElement;
 const captureBar = document.querySelector(".stage .panel-head");
 const audioFileInput = document.getElementById("audioFile");
 const audioSourceInfo = document.getElementById("audioSourceInfo");
+const audioStatus = document.getElementById("audioStatus");
+const resetAudioBtn = document.getElementById("resetAudioBtn");
 const testSoundBtn = document.getElementById("testSoundBtn");
 const repeatInput = document.getElementById("repeatInput");
 const volumeRange = document.getElementById("volumeRange");
@@ -62,6 +64,7 @@ let targetRgb = [212, 109, 240];
 let prevFound = false;
 let remainingRepeats = 0;
 let audioObjectUrl = null;
+let audioRevision = 0;
 let popupWin = null;
 let popupLabel = null;
 let currentFound = false;
@@ -136,30 +139,6 @@ function showRegion() {
   selBox.style.display = "block";
   regionInfo.textContent = `선택 영역: (${Math.round(x)}, ${Math.round(y)}) 크기 ${Math.round(w)}x${Math.round(h)}`;
 }
-
-function initDefaultAudio() {
-  audioSourceInfo.classList.remove("warn");
-  if (!DEFAULT_AUDIO_SRC) {
-    audioSourceInfo.textContent = "(파일 미선택)";
-    return;
-  }
-  alertAudio.src = DEFAULT_AUDIO_SRC;
-  alertAudio.load();
-  audioSourceInfo.textContent = "기본 알림음";
-}
-initDefaultAudio();
-
-// 소리 파일을 못 불러왔을 때 안내
-alertAudio.addEventListener("error", () => {
-  const usingUserFile = !!audioObjectUrl;
-  audioSourceInfo.classList.add("warn");
-  audioSourceInfo.textContent = usingUserFile
-    ? "⚠ 선택한 파일을 재생할 수 없어요. 다른 파일을 선택해 주세요."
-    : "⚠ 기본 알림음을 불러오지 못했어요. 위에서 소리 파일을 선택해 주세요.";
-});
-alertAudio.addEventListener("loadeddata", () => {
-  audioSourceInfo.classList.remove("warn");
-});
 
 function startBlinkLoop() {
   if (blinkTimerId) return;
@@ -311,17 +290,153 @@ applyVolume();
 
 volumeRange.addEventListener("input", applyVolume);
 
-audioFileInput.addEventListener("change", (e) => {
-  const file = e.target.files && e.target.files[0];
-  if (!file) return;
-  if (audioObjectUrl) {
-    URL.revokeObjectURL(audioObjectUrl);
-  }
-  audioObjectUrl = URL.createObjectURL(file);
-  alertAudio.src = audioObjectUrl;
+// 알림음은 설정값과 별도로 한 개만 보관한다. 쓰기는 트랜잭션이 끝나야 성공이다.
+function withAudioStore(mode, operation) {
+  return new Promise((resolve, reject) => {
+    const open = indexedDB.open("maplestory-rune-alert", 1);
+    let blocked = false;
+    open.onupgradeneeded = () => open.result.createObjectStore("sounds");
+    open.onerror = () => reject(open.error);
+    open.onblocked = () => {
+      blocked = true;
+      reject(new Error("알림음 저장소를 열 수 없습니다."));
+    };
+    open.onsuccess = () => {
+      const db = open.result;
+      try {
+        if (blocked) return;
+        const tx = db.transaction("sounds", mode);
+        const request = operation(tx.objectStore("sounds"));
+        tx.oncomplete = () => resolve(request.result);
+        tx.onabort = () => reject(tx.error);
+      } catch (error) {
+        reject(error);
+      } finally {
+        db.close();
+      }
+    };
+  });
+}
+
+function showAudioStatus(text, warning = false) {
+  audioStatus.textContent = text;
+  audioStatus.classList.toggle("warn", warning);
+}
+
+function useAudio(url = null, name = "기본 알림음") {
+  remainingRepeats = 0;
+  alertAudio.pause();
+  if (audioObjectUrl) URL.revokeObjectURL(audioObjectUrl);
+  audioObjectUrl = url;
+  alertAudio.src = url || DEFAULT_AUDIO_SRC;
   alertAudio.load();
-  audioSourceInfo.classList.remove("warn");
-  audioSourceInfo.textContent = file.name;
+  audioSourceInfo.textContent = name;
+  audioSourceInfo.title = name;
+  resetAudioBtn.hidden = !url;
+}
+
+// 재생 가능한지 확인하는 동안 기존 알림음은 계속 사용할 수 있다.
+function checkSound(url) {
+  return new Promise((resolve, reject) => {
+    const probe = new Audio();
+    const timeout = setTimeout(() => finish(false), 10000);
+    function finish(valid) {
+      clearTimeout(timeout);
+      probe.onloadeddata = probe.onerror = null;
+      probe.removeAttribute("src");
+      probe.load();
+      if (valid) resolve();
+      else reject(new Error("재생할 수 없는 알림음입니다."));
+    }
+    probe.onloadeddata = () => finish(true);
+    probe.onerror = () => finish(false);
+    probe.preload = "auto";
+    probe.src = url;
+  });
+}
+
+async function loadSound(file, revision, restoring = false) {
+  let url;
+  try {
+    if (!restoring) {
+      // 일부 브라우저는 File을 저장해도 원본을 참조하므로 먼저 독립된 사본을 만든다.
+      const copy = await new Response(file.stream()).blob();
+      if (revision !== audioRevision) return;
+      file = new File([copy], file.name, { type: file.type, lastModified: file.lastModified });
+    }
+    url = URL.createObjectURL(file);
+    await checkSound(url);
+    // 복원이나 파일 검사가 늦게 끝나도 이후 선택이나 초기화를 덮어쓰지 않는다.
+    if (revision !== audioRevision) return;
+    useAudio(url, file.name);
+  } catch {
+    if (revision !== audioRevision) return;
+    if (restoring) resetAudioBtn.hidden = false;
+    showAudioStatus(
+      restoring
+        ? "저장한 파일을 재생할 수 없어 기본음을 사용해요."
+        : "재생할 수 없는 파일이에요. 다른 파일을 선택해 주세요.",
+      true,
+    );
+    return;
+  } finally {
+    if (url && url !== audioObjectUrl) URL.revokeObjectURL(url);
+  }
+
+  if (!restoring) {
+    showAudioStatus("알림음 저장 중…");
+    try {
+      await withAudioStore("readwrite", (store) => store.put(file, "alert"));
+    } catch {
+      if (revision === audioRevision) showAudioStatus("저장하지 못했어요. 이번에만 이 파일을 사용해요.", true);
+      return;
+    }
+  }
+  if (revision === audioRevision) showAudioStatus("이 브라우저에 저장됨");
+}
+
+async function restoreSound() {
+  const revision = audioRevision;
+  try {
+    const file = await withAudioStore("readonly", (store) => store.get("alert"));
+    if (file && revision === audioRevision) await loadSound(file, revision, true);
+  } catch {
+    if (revision === audioRevision) showAudioStatus("저장소를 열 수 없어 기본음을 사용해요.", true);
+  }
+}
+
+async function resetSound() {
+  const revision = ++audioRevision;
+  audioFileInput.value = "";
+  useAudio();
+  showAudioStatus("저장한 알림음 삭제 중…");
+  try {
+    await withAudioStore("readwrite", (store) => store.delete("alert"));
+    if (revision === audioRevision) showAudioStatus("선택한 파일은 이 브라우저에만 저장돼요.");
+  } catch {
+    if (revision !== audioRevision) return;
+    resetAudioBtn.hidden = false;
+    showAudioStatus("저장한 파일을 지우지 못했어요. 다시 시도해 주세요.", true);
+    notifyUser("기본음으로 전환했지만 저장한 알림음은 삭제하지 못했어요.");
+  }
+}
+
+audioFileInput.addEventListener("change", () => {
+  const file = audioFileInput.files[0];
+  if (!file) return;
+  audioFileInput.value = "";
+  showAudioStatus("알림음 확인 중…");
+  loadSound(file, ++audioRevision);
+});
+resetAudioBtn.addEventListener("click", resetSound);
+alertAudio.addEventListener("error", () => {
+  if (audioObjectUrl) {
+    useAudio();
+    resetAudioBtn.hidden = false;
+    showAudioStatus("파일을 재생할 수 없어 기본음을 사용해요.", true);
+  } else {
+    showAudioStatus("기본음을 불러오지 못했어요. 다른 파일을 선택해 주세요.", true);
+  }
 });
 
 function playSequence(count) {
@@ -964,10 +1079,9 @@ function loadSettings() {
 }
 
 document.getElementById("resetBtn").addEventListener("click", () => {
-  if (!confirm("감지 영역, 알림음, 타이머, 글자 크기를 기본값으로 되돌릴까요?")) return;
+  if (!confirm("저장한 알림음 파일을 지우고 모든 설정을 기본값으로 되돌릴까요?")) return;
   nextRuneAt = null;
-  remainingRepeats = 0;
-  alertAudio.pause();
+  resetSound();
 
   applySettings(DEFAULTS);
 
@@ -975,14 +1089,6 @@ document.getElementById("resetBtn").addEventListener("click", () => {
   highlightPixels.checked = true;
   renderPreview();
   resetRegion();
-
-  // 알림 소리 → 기본 파일
-  if (audioObjectUrl) {
-    URL.revokeObjectURL(audioObjectUrl);
-    audioObjectUrl = null;
-  }
-  audioFileInput.value = "";
-  initDefaultAudio();
 
   // 스포이드 모드 해제 + 스캔 간격 재적용
   setEyedropper(false);
@@ -1108,3 +1214,4 @@ window.addEventListener("pagehide", () => {
 });
 setShareState("공유 중지됨");
 refreshUI();
+restoreSound();
