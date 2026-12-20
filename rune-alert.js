@@ -1,0 +1,1110 @@
+// 직접 선택한 알림음을 초기화할 때 사용할 기본 파일
+const DEFAULT_AUDIO_SRC = document.getElementById("alertAudio").src;
+
+// 선택 영역 좌표 기본값
+const DEFAULT_PX_REGION = {
+  x: 0,
+  y: 50,
+  w: 114,
+  h: 48,
+};
+
+const video = document.getElementById("video");
+const stageWrap = document.getElementById("stageWrap");
+const videoScroll = stageWrap.parentElement;
+const selBox = document.getElementById("selBox");
+const statusBox = document.getElementById("statusBox");
+const statusText = document.getElementById("statusText");
+const regionInfo = document.getElementById("regionInfo");
+const REGION_INFO_DEFAULT_TEXT = regionInfo.textContent;
+const liveCountInfo = document.getElementById("liveCountInfo");
+const colorPicker = document.getElementById("colorPicker");
+const eyedropBtn = document.getElementById("eyedropBtn");
+const popupBtn = document.getElementById("popupBtn");
+const rgbSwatch = document.getElementById("rgbSwatch");
+const rgbText = document.getElementById("rgbText");
+const intervalInput = document.getElementById("intervalInput");
+const fontRange = document.getElementById("fontRange");
+const fontSizeText = document.getElementById("fontSizeText");
+const sizeControl = fontRange.closest(".status-size");
+const sizeHome = sizeControl.parentElement;
+const captureBar = document.querySelector(".stage .panel-head");
+const audioFileInput = document.getElementById("audioFile");
+const audioSourceInfo = document.getElementById("audioSourceInfo");
+const testSoundBtn = document.getElementById("testSoundBtn");
+const repeatInput = document.getElementById("repeatInput");
+const volumeRange = document.getElementById("volumeRange");
+const volumeText = document.getElementById("volumeText");
+const alertAudio = document.getElementById("alertAudio");
+const scanCanvas = document.getElementById("scanCanvas");
+const scanCtx = scanCanvas.getContext("2d", { willReadFrequently: true });
+const previewCanvas = document.getElementById("previewCanvas");
+const previewCtx = previewCanvas.getContext("2d");
+const highlightPixels = document.getElementById("highlightPixels");
+const samplePreviewBtn = document.getElementById("samplePreviewBtn");
+const samplePreviewInfo = document.getElementById("samplePreviewInfo");
+let previewFrame = null;
+let showingSample = false;
+
+const startBtn = document.getElementById("startBtn");
+const stopBtn = document.getElementById("stopBtn");
+let stream = null;
+let pendingShare = null;
+let timerId = null;
+let blinkTimerId = null;
+let blinkWhite = false;
+let eyedropMode = false;
+let dragging = false;
+let dragStart = { x: 0, y: 0 };
+let normRegion = null;
+let useDefaultRegion = true;
+let targetRgb = [212, 109, 240];
+let prevFound = false;
+let remainingRepeats = 0;
+let audioObjectUrl = null;
+let popupWin = null;
+let popupLabel = null;
+let currentFound = false;
+
+// 감지가 이 횟수만큼 연속으로 끊겨야 "룬 없음"으로 바꿈 (1이면 즉시 반영)
+const MISS_TOLERANCE = 2;
+let missCount = 0;
+let foundSinceTs = null; // 현재 룬이 처음 감지된 시각(ms)
+let nextRuneAt = null; // 다음 룬 예정 시각(ms)
+let popupSub = null;
+const subText = document.getElementById("subText");
+let lastAlertAt = 0;
+
+const remindSecInput = document.getElementById("remindSecInput");
+
+// 백그라운드 탭에서도 타이머가 늦어지지 않도록 Web Worker로 틱을 발생시킴
+let tickWorker = null;
+let workerFailed = false;
+function positionRegion() {
+  if (!stream || !video.videoWidth || dragging) return;
+  if (!useDefaultRegion) {
+    showRegion();
+    return;
+  }
+  const rect = video.getBoundingClientRect();
+  if (rect.width <= 0 || rect.height <= 0) return;
+
+  const x = Math.max(0, Math.min(rect.width - 1, DEFAULT_PX_REGION.x));
+  const y = Math.max(0, Math.min(rect.height - 1, DEFAULT_PX_REGION.y));
+  const w = Math.max(1, Math.min(rect.width - x, DEFAULT_PX_REGION.w));
+  const h = Math.max(1, Math.min(rect.height - y, DEFAULT_PX_REGION.h));
+
+  normRegion = {
+    x: x / rect.width,
+    y: y / rect.height,
+    w: w / rect.width,
+    h: h / rect.height,
+  };
+  showRegion();
+}
+
+function resetRegion() {
+  useDefaultRegion = true;
+  normRegion = null;
+  dragging = false;
+  videoScroll.scrollLeft = 0;
+  selBox.style.display = "none";
+  regionInfo.textContent = REGION_INFO_DEFAULT_TEXT;
+  positionRegion();
+}
+
+document.getElementById("defaultRegionBtn").addEventListener("click", () => {
+  resetRegion();
+  setEyedropper(false);
+  saveSettings();
+  scanFrame();
+});
+
+// normRegion(비율)을 현재 비디오 표시 크기에 맞춰 선택 박스로 표시
+function showRegion() {
+  if (!normRegion) return;
+  const rect = video.getBoundingClientRect();
+  if (rect.width <= 0 || rect.height <= 0) return;
+  const x = normRegion.x * rect.width;
+  const y = normRegion.y * rect.height;
+  const w = normRegion.w * rect.width;
+  const h = normRegion.h * rect.height;
+  selBox.style.left = `${x}px`;
+  selBox.style.top = `${y}px`;
+  selBox.style.width = `${w}px`;
+  selBox.style.height = `${h}px`;
+  selBox.style.display = "block";
+  regionInfo.textContent = `선택 영역: (${Math.round(x)}, ${Math.round(y)}) 크기 ${Math.round(w)}x${Math.round(h)}`;
+}
+
+function initDefaultAudio() {
+  audioSourceInfo.classList.remove("warn");
+  if (!DEFAULT_AUDIO_SRC) {
+    audioSourceInfo.textContent = "(파일 미선택)";
+    return;
+  }
+  alertAudio.src = DEFAULT_AUDIO_SRC;
+  alertAudio.load();
+  audioSourceInfo.textContent = "기본 알림음";
+}
+initDefaultAudio();
+
+// 소리 파일을 못 불러왔을 때 안내
+alertAudio.addEventListener("error", () => {
+  const usingUserFile = !!audioObjectUrl;
+  audioSourceInfo.classList.add("warn");
+  audioSourceInfo.textContent = usingUserFile
+    ? "⚠ 선택한 파일을 재생할 수 없어요. 다른 파일을 선택해 주세요."
+    : "⚠ 기본 알림음을 불러오지 못했어요. 위에서 소리 파일을 선택해 주세요.";
+});
+alertAudio.addEventListener("loadeddata", () => {
+  audioSourceInfo.classList.remove("warn");
+});
+
+function startBlinkLoop() {
+  if (blinkTimerId) return;
+  blinkWhite = true;
+  syncStatusDisplay();
+  blinkTimerId = setInterval(() => {
+    if (!currentFound) {
+      stopBlinkLoop();
+      return;
+    }
+    blinkWhite = !blinkWhite;
+    syncStatusDisplay();
+  }, 1000);
+}
+
+function stopBlinkLoop() {
+  if (blinkTimerId) {
+    clearInterval(blinkTimerId);
+    blinkTimerId = null;
+  }
+  blinkWhite = false;
+  syncStatusDisplay();
+}
+
+function syncStatusDisplay() {
+  const text = currentFound
+    ? "룬 감지!"
+    : stream
+      ? "룬 없음"
+      : pendingShare
+        ? "창 선택 중"
+        : showingSample
+          ? "샘플 확인 중"
+          : "감지 대기 중";
+  const fontSize = fontRange.value + "px";
+  fontSizeText.textContent = fontSize;
+  statusText.style.setProperty("--status-size", fontSize);
+  if (stream && sizeControl.parentElement !== captureBar) {
+    captureBar.insertBefore(sizeControl, eyedropBtn);
+  } else if (!stream && sizeControl.parentElement !== sizeHome) {
+    sizeHome.append(sizeControl);
+  }
+  if (statusText.textContent !== text) statusText.textContent = text;
+  statusBox.classList.toggle("found", currentFound);
+  document.body.classList.toggle("found", currentFound);
+  document.body.classList.toggle("pulse", currentFound && blinkWhite);
+  document.body.classList.toggle("sampling", showingSample);
+  document.body.classList.toggle("sharing", Boolean(stream));
+  document.body.classList.toggle("pending", Boolean(pendingShare));
+  const detail = document.getElementById("statusHint");
+  detail.textContent = currentFound
+    ? "선택한 영역에서 룬 색상을 찾았어요."
+    : stream
+      ? "공유 화면에서 미니맵을 드래그해 감지 영역을 지정하세요."
+      : pendingShare
+        ? "브라우저에서 메이플스토리 창을 선택해 주세요."
+        : showingSample
+          ? "샘플에서 색을 클릭해 감지 픽셀 수를 확인하세요."
+          : "메이플스토리 창을 공유하면 룬이 나타날 때 알려드려요.";
+  updateSubText();
+  if (popupWin && !popupWin.closed && popupLabel) {
+    popupLabel.textContent = text;
+    popupLabel.style.color = currentFound ? "#ff897e" : "#fafafa";
+    const fitWidth = stream ? "26vw" : "15vw";
+    popupLabel.style.fontSize = "min(" + fontSize + ", " + fitWidth + ", 60vh)";
+    popupWin.document.body.style.backgroundColor =
+      currentFound && blinkWhite && !matchMedia("(prefers-reduced-motion: reduce)").matches
+        ? "#511f32"
+        : "#14151d";
+  }
+}
+
+function openOrFocusPopup() {
+  if (popupWin && !popupWin.closed) {
+    popupWin.focus();
+    return;
+  }
+
+  popupWin = window.open(
+    "",
+    "RuneStatusPopup",
+    "width=420,height=220,left=100,top=100,resizable=yes,scrollbars=no,toolbar=no,menubar=no,location=no,status=no",
+  );
+
+  if (!popupWin) {
+    alert("브라우저 팝업 차단이 걸려 있어요. 팝업을 허용한 뒤 다시 눌러 주세요.");
+    return;
+  }
+
+  popupWin.document.open();
+  popupWin.document.write(`
+        <!DOCTYPE html>
+        <html lang="ko">
+        <head>
+          <meta charset="UTF-8" />
+          <title>룬 상태</title>
+          <style>
+            html, body {
+              margin: 0;
+              padding: 0;
+              width: 100%;
+              height: 100%;
+              background: #141414;
+              display: flex;
+              align-items: center;
+              justify-content: center;
+              flex-direction: column;
+              font-family: "Malgun Gothic", sans-serif;
+              overflow: hidden;
+              transition: background-color 0.08s linear;
+            }
+            #popSub {
+              margin-top: 8px;
+              font-size: 20px;
+              font-weight: 600;
+              color: #8f8ba6;
+              user-select: none;
+              white-space: nowrap;
+            }
+            #popStatus {
+              font-weight: bold;
+              user-select: none;
+              line-height: 1.15;
+              white-space: nowrap;
+            }
+          </style>
+        </head>
+        <body>
+          <div id="popStatus">룬 없음</div>
+          <div id="popSub"></div>
+        </body>
+        </html>
+      `);
+  popupWin.document.close();
+  popupLabel = popupWin.document.getElementById("popStatus");
+  popupSub = popupWin.document.getElementById("popSub");
+  syncStatusDisplay();
+}
+
+popupBtn.addEventListener("click", openOrFocusPopup);
+statusBox.addEventListener("click", openOrFocusPopup);
+
+function applyVolume() {
+  const vol = readNumber(volumeRange) / 100;
+  alertAudio.volume = vol;
+  volumeText.textContent = `${Math.round(vol * 100)}%`;
+}
+applyVolume();
+
+volumeRange.addEventListener("input", applyVolume);
+
+audioFileInput.addEventListener("change", (e) => {
+  const file = e.target.files && e.target.files[0];
+  if (!file) return;
+  if (audioObjectUrl) {
+    URL.revokeObjectURL(audioObjectUrl);
+  }
+  audioObjectUrl = URL.createObjectURL(file);
+  alertAudio.src = audioObjectUrl;
+  alertAudio.load();
+  audioSourceInfo.classList.remove("warn");
+  audioSourceInfo.textContent = file.name;
+});
+
+function playSequence(count) {
+  if (!alertAudio.src) return;
+  remainingRepeats = count;
+  alertAudio.pause();
+  alertAudio.currentTime = 0;
+  alertAudio.play().catch((err) => console.warn("오디오 재생 실패:", err));
+}
+
+alertAudio.addEventListener("ended", () => {
+  remainingRepeats -= 1;
+  if (remainingRepeats > 0) {
+    alertAudio.currentTime = 0;
+    alertAudio.play().catch((err) => console.warn("반복 재생 실패:", err));
+  }
+});
+
+testSoundBtn.addEventListener("click", () => {
+  if (!alertAudio.paused) {
+    remainingRepeats = 0;
+    alertAudio.pause();
+    return;
+  }
+  if (!alertAudio.src || alertAudio.error) {
+    alert("알림 소리 파일을 불러오지 못했어요. 알림 소리에서 소리 파일을 선택해 주세요.");
+    return;
+  }
+  playSequence(readNumber(repeatInput));
+});
+
+function setTargetRgb(r, g, b) {
+  targetRgb = [r, g, b];
+  rgbSwatch.style.background = `rgb(${r}, ${g}, ${b})`;
+  const hex = "#" + [r, g, b].map((v) => v.toString(16).padStart(2, "0")).join("");
+  colorPicker.value = hex;
+  rgbText.textContent = hex.toUpperCase();
+  rgbText.title = targetRgb.join(", ");
+  renderPreview();
+}
+
+function getCurrentIntervalMs() {
+  return readNumber(intervalInput);
+}
+
+function getTickWorker() {
+  if (workerFailed) return null;
+  if (tickWorker) return tickWorker;
+  try {
+    const src = `
+          let id = null;
+          onmessage = (e) => {
+            if (e.data.cmd === "start") {
+              clearInterval(id);
+              id = setInterval(() => postMessage("tick"), e.data.ms);
+            } else if (e.data.cmd === "stop") {
+              clearInterval(id);
+              id = null;
+            }
+          };
+        `;
+    const url = URL.createObjectURL(new Blob([src], { type: "text/javascript" }));
+    tickWorker = new Worker(url);
+    tickWorker.onmessage = () => scanFrame();
+    tickWorker.onerror = () => {
+      console.warn("Worker 타이머 실패, setInterval로 대체합니다.");
+      workerFailed = true;
+      tickWorker = null;
+      restartTimer();
+    };
+  } catch (err) {
+    console.warn("Worker 생성 실패, setInterval로 대체합니다.", err);
+    workerFailed = true;
+    tickWorker = null;
+  }
+  return tickWorker;
+}
+
+function stopTimer() {
+  if (timerId) {
+    clearInterval(timerId);
+    timerId = null;
+  }
+  if (tickWorker) {
+    tickWorker.postMessage({ cmd: "stop" });
+  }
+}
+
+function restartTimer() {
+  stopTimer();
+  const ms = getCurrentIntervalMs();
+  if (!stream) {
+    liveCountInfo.textContent = 0 + " px";
+    return;
+  }
+  const w = getTickWorker();
+  if (w) {
+    w.postMessage({ cmd: "start", ms });
+  } else {
+    timerId = setInterval(scanFrame, ms);
+  }
+}
+
+// ===== 백그라운드 탭에서도 프레임을 받기 위한 트랙 프로세서 =====
+// <video> 요소는 탭이 가려지면 프레임 갱신이 멈출 수 있어서, 트랙에서 직접 프레임을 읽음
+let frameReader = null;
+let latestFrame = null;
+
+function stopFrameReader() {
+  if (frameReader) {
+    try {
+      frameReader.cancel();
+    } catch (e) {}
+    frameReader = null;
+  }
+  if (latestFrame) {
+    try {
+      latestFrame.close();
+    } catch (e) {}
+    latestFrame = null;
+  }
+}
+
+function startFrameReader(track) {
+  stopFrameReader();
+  if (typeof MediaStreamTrackProcessor === "undefined") return false;
+  let reader;
+  try {
+    reader = new MediaStreamTrackProcessor({ track }).readable.getReader();
+  } catch (e) {
+    console.warn("프레임 리더 생성 실패:", e);
+    return false;
+  }
+  frameReader = reader;
+  (async () => {
+    try {
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        if (reader !== frameReader) {
+          value.close();
+          break;
+        }
+        if (latestFrame) latestFrame.close();
+        latestFrame = value;
+      }
+    } catch (e) {
+      /* 스트림 종료 */
+    }
+  })();
+  return true;
+}
+
+function getCycleMs() {
+  return readNumber(document.getElementById("cycleMinInput")) * 60000;
+}
+
+function fmtMs(ms) {
+  const t = Math.floor(Math.max(0, ms) / 1000);
+  return `${String(Math.floor(t / 60)).padStart(2, "0")}:${String(t % 60).padStart(2, "0")}`;
+}
+
+// 감지 후 시간 / 다음 룬 카운트다운 표시 (메인 + 팝업)
+function updateSubText() {
+  const now = Date.now();
+  let text = "";
+  if (currentFound && foundSinceTs) {
+    text = `감지 후 ${fmtMs(now - foundSinceTs)}`;
+  } else if (nextRuneAt) {
+    const remain = nextRuneAt - now;
+    text = remain >= 0 ? `다음 룬까지 ${fmtMs(remain)}` : `예정 시간 경과 +${fmtMs(-remain)}`;
+  }
+  const timeLeft = nextRuneAt ? nextRuneAt - now : getCycleMs();
+  const clock = document.getElementById("timerDisplay");
+  const timeText = (timeLeft < 0 ? "+" : "") + fmtMs(timeLeft);
+  if (clock.textContent !== timeText) clock.textContent = timeText;
+  document.getElementById("cycleClearBtn").disabled = !nextRuneAt;
+  const startLabel = document.querySelector("#cycleStartBtn span");
+  const timerAction = nextRuneAt ? "다시 시작" : "시작";
+  if (startLabel.textContent !== timerAction) startLabel.textContent = timerAction;
+  document.body.classList.toggle("counting", !!nextRuneAt);
+  if (subText.textContent !== text) subText.textContent = text;
+
+  if (popupWin && !popupWin.closed && popupSub) {
+    popupSub.textContent = text;
+    popupSub.style.color = "#ccd1e3";
+  }
+}
+
+function setShareState(message) {
+  const el = document.getElementById("shareState");
+  el.classList.toggle("on", !!stream);
+  el.querySelector("b").textContent = message;
+  startBtn.disabled = !!stream || !!pendingShare;
+  stopBtn.disabled = !stream && (!pendingShare || pendingShare.cancelled);
+  stopBtn.querySelector("span").textContent = stream ? "공유 중지" : "선택 취소";
+  eyedropBtn.disabled = !stream;
+  el.hidden = ["공유 중지됨", "화면 공유 중", "공유할 화면을 선택해 주세요"].includes(message);
+  syncStatusDisplay();
+}
+
+function stopSharing() {
+  if (pendingShare && !stream) {
+    pendingShare.cancelled = true;
+    setShareState("공유 취소 중 · 브라우저 선택창을 닫아 주세요");
+    return;
+  }
+  stopTimer();
+  if (stream) {
+    stream.getTracks().forEach((t) => t.stop());
+    stream = null;
+  }
+  stopFrameReader();
+  video.onloadedmetadata = null;
+  video.srcObject = null;
+  if (useDefaultRegion) normRegion = null;
+  setEyedropper(false);
+  dragging = false;
+  selBox.style.display = "none";
+  clearPreview();
+  setShareState("공유 중지됨");
+  remainingRepeats = 0;
+  alertAudio.pause();
+  prevFound = false;
+  currentFound = false;
+  missCount = 0;
+  lastAlertAt = 0;
+  foundSinceTs = null;
+  liveCountInfo.textContent = 0 + " px";
+  stopBlinkLoop();
+}
+
+colorPicker.addEventListener("input", (e) => {
+  const hex = e.target.value.replace("#", "");
+  const r = parseInt(hex.slice(0, 2), 16);
+  const g = parseInt(hex.slice(2, 4), 16);
+  const b = parseInt(hex.slice(4, 6), 16);
+  setTargetRgb(r, g, b);
+  saveSettings();
+});
+
+eyedropBtn.addEventListener("click", () => {
+  setEyedropper(!eyedropMode);
+});
+
+intervalInput.addEventListener("input", restartTimer);
+fontRange.addEventListener("input", syncStatusDisplay);
+
+startBtn.addEventListener("click", async () => {
+  if (pendingShare || stream) return;
+  if (!navigator.mediaDevices?.getDisplayMedia) {
+    setShareState("화면 공유를 지원하는 브라우저의 HTTPS 페이지에서 열어 주세요");
+    return;
+  }
+
+  const request = { cancelled: false };
+  pendingShare = request;
+  setShareState("공유할 화면을 선택해 주세요");
+  let message = "공유 중지됨";
+  try {
+    const captured = await navigator.mediaDevices.getDisplayMedia({
+      video: { frameRate: { ideal: 30, max: 60 } },
+      audio: false,
+    });
+    const track = captured.getVideoTracks()[0];
+    if (request.cancelled || track?.readyState !== "live") {
+      captured.getTracks().forEach((t) => t.stop());
+      return;
+    }
+    stream = captured;
+    clearPreview();
+    track.addEventListener(
+      "ended",
+      () => {
+        if (stream === captured) stopSharing();
+      },
+      { once: true },
+    );
+    const bgOk = startFrameReader(track);
+    video.onloadedmetadata = () => {
+      requestAnimationFrame(() => {
+        if (stream !== captured) return;
+        positionRegion();
+        if (!useDefaultRegion) {
+          videoScroll.scrollLeft = selBox.offsetLeft - 12;
+        }
+      });
+    };
+    video.srcObject = captured;
+    restartTimer();
+    message = bgOk ? "화면 공유 중" : "화면 공유 중 (백그라운드 스캔 불가)";
+  } catch (err) {
+    if (stream) stopSharing();
+    if (!request.cancelled) {
+      message =
+        err.name === "NotAllowedError"
+          ? "화면 공유가 취소되었거나 권한이 거부됐어요"
+          : "화면 공유를 시작하지 못했어요";
+      console.warn("화면 공유 시작 실패:", err);
+    }
+  } finally {
+    pendingShare = null;
+    setShareState(message);
+  }
+});
+
+stopBtn.addEventListener("click", stopSharing);
+
+video.addEventListener("click", (e) => {
+  if (!eyedropMode || !video.videoWidth) return;
+  const rect = video.getBoundingClientRect();
+  const nx = (e.clientX - rect.left) / rect.width;
+  const ny = (e.clientY - rect.top) / rect.height;
+  const vx = Math.max(0, Math.min(video.videoWidth - 1, Math.floor(nx * video.videoWidth)));
+  const vy = Math.max(0, Math.min(video.videoHeight - 1, Math.floor(ny * video.videoHeight)));
+
+  scanCanvas.width = video.videoWidth;
+  scanCanvas.height = video.videoHeight;
+  scanCtx.drawImage(video, 0, 0);
+  const px = scanCtx.getImageData(vx, vy, 1, 1).data;
+  choosePixel(px[0], px[1], px[2]);
+
+  setEyedropper(false);
+});
+
+// 미리보기를 클릭하면 그 픽셀의 색을 목표 색깔로 지정
+previewCanvas.addEventListener("click", (e) => {
+  const cw = previewCanvas.width,
+    ch = previewCanvas.height;
+  const rect = previewCanvas.getBoundingClientRect();
+  const scale = Math.min(rect.width / cw, rect.height / ch); // object-fit: contain 기준
+  const offX = (rect.width - cw * scale) / 2;
+  const offY = (rect.height - ch * scale) / 2;
+  const x = Math.floor((e.clientX - rect.left - offX) / scale);
+  const y = Math.floor((e.clientY - rect.top - offY) / scale);
+  if (!previewFrame || x < 0 || y < 0 || x >= cw || y >= ch) return;
+  const offset = (y * cw + x) * 4;
+  const [r, g, b, a] = previewFrame.data.subarray(offset, offset + 4);
+  if (a === 0) return;
+  choosePixel(r, g, b);
+});
+
+function choosePixel(r, g, b) {
+  setTargetRgb(r, g, b);
+  saveSettings();
+  refreshUI();
+  notifyUser("감지 색상  " + colorPicker.value.toUpperCase());
+}
+
+function clearPreview() {
+  previewFrame = null;
+  showingSample = false;
+  samplePreviewBtn.disabled = !!stream;
+  samplePreviewBtn.querySelector("span").textContent = "샘플 보기";
+  samplePreviewBtn.setAttribute("aria-pressed", "false");
+  samplePreviewInfo.hidden = true;
+  syncStatusDisplay();
+  previewCtx.clearRect(0, 0, previewCanvas.width, previewCanvas.height);
+}
+
+function renderPreview() {
+  if (!previewFrame) return 0;
+  const { data, width, height } = previewFrame;
+  const tol = readNumber(document.getElementById("tolInput"));
+  const highlighted = highlightPixels.checked ? new ImageData(new Uint8ClampedArray(data), width, height) : null;
+  let matched = 0;
+  for (let i = 0; i < data.length; i += 4) {
+    if (
+      Math.abs(data[i] - targetRgb[0]) <= tol &&
+      Math.abs(data[i + 1] - targetRgb[1]) <= tol &&
+      Math.abs(data[i + 2] - targetRgb[2]) <= tol
+    ) {
+      matched++;
+      if (highlighted) {
+        highlighted.data[i] = 0;
+        highlighted.data[i + 1] = 255;
+        highlighted.data[i + 2] = 224;
+      }
+    }
+  }
+
+  if (previewCanvas.width !== width) previewCanvas.width = width;
+  if (previewCanvas.height !== height) previewCanvas.height = height;
+  previewCtx.putImageData(highlighted || previewFrame, 0, 0);
+  if (showingSample) {
+    samplePreviewInfo.textContent = `일치 ${matched} px`;
+  }
+  return matched;
+}
+
+highlightPixels.addEventListener("change", () => {
+  renderPreview();
+  saveSettings();
+});
+document.getElementById("tolInput").addEventListener("input", renderPreview);
+samplePreviewBtn.addEventListener("click", () => {
+  if (stream) return;
+  if (showingSample) {
+    clearPreview();
+    return;
+  }
+  scanCanvas.width = 114;
+  scanCanvas.height = 48;
+  scanCtx.fillStyle = "#222939";
+  scanCtx.fillRect(0, 0, 114, 48);
+  scanCtx.fillStyle = "#65758b";
+  scanCtx.fillRect(5, 37, 104, 2);
+  scanCtx.fillRect(13, 26, 32, 2);
+  scanCtx.fillRect(54, 20, 42, 2);
+  scanCtx.fillRect(39, 28, 2, 9);
+  scanCtx.fillStyle = "#f7cf68";
+  scanCtx.fillRect(24, 22, 4, 4);
+  scanCtx.fillStyle = "#b558c9";
+  scanCtx.fillRect(72, 11, 7, 7);
+  scanCtx.fillStyle = "#d46df0";
+  scanCtx.fillRect(73, 12, 5, 5);
+  previewFrame = scanCtx.getImageData(0, 0, 114, 48);
+  showingSample = true;
+  samplePreviewBtn.querySelector("span").textContent = "샘플 닫기";
+  samplePreviewBtn.setAttribute("aria-pressed", "true");
+  samplePreviewInfo.hidden = false;
+  syncStatusDisplay();
+  renderPreview();
+});
+
+stageWrap.addEventListener("pointerdown", (e) => {
+  if (!e.isPrimary || e.button !== 0) return;
+  if (eyedropMode || !video.videoWidth) return;
+  const rect = video.getBoundingClientRect();
+  dragging = e.pointerId;
+  stageWrap.setPointerCapture(e.pointerId);
+  dragStart = { x: e.clientX - rect.left, y: e.clientY - rect.top };
+  selBox.style.left = `${dragStart.x}px`;
+  selBox.style.top = `${dragStart.y}px`;
+  selBox.style.width = "0px";
+  selBox.style.height = "0px";
+  selBox.style.display = "block";
+});
+
+stageWrap.addEventListener("pointermove", (e) => {
+  if (dragging !== e.pointerId) return;
+  const rect = video.getBoundingClientRect();
+  const curX = Math.max(0, Math.min(rect.width, e.clientX - rect.left));
+  const curY = Math.max(0, Math.min(rect.height, e.clientY - rect.top));
+
+  const x = Math.min(dragStart.x, curX);
+  const y = Math.min(dragStart.y, curY);
+  const w = Math.abs(curX - dragStart.x);
+  const h = Math.abs(curY - dragStart.y);
+
+  selBox.style.left = `${x}px`;
+  selBox.style.top = `${y}px`;
+  selBox.style.width = `${w}px`;
+  selBox.style.height = `${h}px`;
+});
+
+stageWrap.addEventListener("pointerup", (e) => {
+  if (dragging !== e.pointerId) return;
+  dragging = false;
+  const rect = video.getBoundingClientRect();
+  const curX = Math.max(0, Math.min(rect.width, e.clientX - rect.left));
+  const curY = Math.max(0, Math.min(rect.height, e.clientY - rect.top));
+
+  const x = Math.min(dragStart.x, curX);
+  const y = Math.min(dragStart.y, curY);
+  const w = Math.abs(curX - dragStart.x);
+  const h = Math.abs(curY - dragStart.y);
+
+  if (w > 4 && h > 4) {
+    useDefaultRegion = false;
+    normRegion = {
+      x: x / rect.width,
+      y: y / rect.height,
+      w: w / rect.width,
+      h: h / rect.height,
+    };
+    regionInfo.textContent = `선택 영역: (${Math.round(x)}, ${Math.round(y)}) 크기 ${Math.round(w)}x${Math.round(h)}`;
+    saveSettings();
+    scanFrame();
+  }
+  showRegion();
+});
+
+stageWrap.addEventListener("pointercancel", () => {
+  dragging = false;
+  showRegion();
+});
+new ResizeObserver(positionRegion).observe(video);
+
+function scanFrame() {
+  if (!stream) return;
+  updateSubText(); // 백그라운드에서도 감지 후 시간/카운트다운 갱신
+
+  // 가능하면 트랙에서 직접 받은 최신 프레임을 사용, 아니면 <video> 사용
+  const src = latestFrame || video;
+  const srcW = latestFrame ? latestFrame.displayWidth : video.videoWidth;
+  const srcH = latestFrame ? latestFrame.displayHeight : video.videoHeight;
+  if (!normRegion || !srcW || (!latestFrame && video.readyState < 2)) {
+    liveCountInfo.textContent = 0 + " px";
+    return;
+  }
+
+  const sx = Math.max(0, Math.floor(normRegion.x * srcW));
+  const sy = Math.max(0, Math.floor(normRegion.y * srcH));
+  const sw = Math.max(1, Math.floor(normRegion.w * srcW));
+  const sh = Math.max(1, Math.floor(normRegion.h * srcH));
+
+  // 크기가 바뀔 때만 대입 (대입하면 캔버스가 초기화/재할당됨)
+  if (scanCanvas.width !== sw) scanCanvas.width = sw;
+  if (scanCanvas.height !== sh) scanCanvas.height = sh;
+  scanCtx.drawImage(src, sx, sy, sw, sh, 0, 0, sw, sh);
+
+  previewFrame = scanCtx.getImageData(0, 0, sw, sh);
+  const matched = renderPreview();
+  const minPx = readNumber(document.getElementById("minPxInput"));
+
+  liveCountInfo.textContent = matched + " px";
+
+  const rawFound = matched >= minPx;
+  const now = performance.now();
+
+  // 한두 프레임 감지가 끊겨도 바로 "없음"으로 바꾸지 않음
+  if (rawFound) {
+    missCount = 0;
+  } else if (prevFound) {
+    missCount++;
+  }
+  const found = rawFound || (prevFound && missCount < MISS_TOLERANCE);
+  currentFound = found;
+
+  if (found) {
+    if (!prevFound) {
+      // 새로 감지됨: 즉시 알림 + 재알림 타이머 시작
+      lastAlertAt = now;
+      foundSinceTs = Date.now();
+      nextRuneAt = null;
+      startBlinkLoop();
+      playSequence(readNumber(repeatInput));
+    } else {
+      // 계속 감지 중: 간격이 지날 때마다 무제한 재알림 (0이면 끔)
+      const remindSec = readNumber(remindSecInput);
+      if (remindSec > 0 && now - lastAlertAt >= remindSec * 1000) {
+        lastAlertAt = now;
+        playSequence(readNumber(repeatInput));
+      }
+      syncStatusDisplay();
+    }
+  } else {
+    if (prevFound) {
+      // 룬이 사라짐 = 해제한 것으로 보고 다음 룬 카운트다운 시작
+      foundSinceTs = null;
+      nextRuneAt = Date.now() + getCycleMs();
+    }
+    stopBlinkLoop();
+    lastAlertAt = 0;
+  }
+  prevFound = found;
+}
+
+// ===== 기본값 / 설정 저장 / 초기화 =====
+const DEFAULTS = { color: [212, 109, 240] };
+// v1.4와 같은 키와 필드 이름을 유지해 기존 영역과 알림 설정을 그대로 읽는다.
+const SETTINGS_KEY = "runeScannerSettings.v1";
+const NUMBER_FIELDS = {
+  tol: "tolInput",
+  minPx: "minPxInput",
+  interval: "intervalInput",
+  font: "fontRange",
+  repeat: "repeatInput",
+  volume: "volumeRange",
+  remindSec: "remindSecInput",
+  cycleMin: "cycleMinInput",
+};
+
+function readNumber(input, raw = input.value) {
+  const hasNumber = typeof raw === "number" || (typeof raw === "string" && raw.trim() !== "");
+  const parsed = hasNumber ? Number(raw) : NaN;
+  const value = Number.isFinite(parsed) ? parsed : Number(input.defaultValue);
+  return Math.max(Number(input.min), Math.min(Number(input.max), Math.round(value)));
+}
+
+function isValidRegion(r) {
+  return (
+    !!r &&
+    ["x", "y", "w", "h"].every((k) => Number.isFinite(r[k])) &&
+    r.w > 0 &&
+    r.h > 0 &&
+    r.x >= 0 &&
+    r.y >= 0 &&
+    r.x + r.w <= 1.0001 &&
+    r.y + r.h <= 1.0001
+  );
+}
+
+function saveSettings() {
+  // 기본 영역은 화면마다 원본 픽셀 좌표로 계산하고, 드래그한 영역만 비율로 저장한다.
+  const data = {
+    color: targetRgb.slice(),
+    region: useDefaultRegion ? null : normRegion,
+    highlight: highlightPixels.checked,
+  };
+  for (const [key, id] of Object.entries(NUMBER_FIELDS)) {
+    data[key] = readNumber(document.getElementById(id));
+  }
+  try {
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify(data));
+  } catch (err) {
+    console.warn("설정 저장 실패:", err);
+  }
+}
+
+function applySettings(src) {
+  for (const [key, id] of Object.entries(NUMBER_FIELDS)) {
+    const input = document.getElementById(id);
+    input.value = readNumber(input, src[key] ?? null);
+  }
+  const c = src.color;
+  if (Array.isArray(c) && c.length === 3 && c.every((n) => Number.isFinite(Number(n)))) {
+    const [r, g, b] = c.map((n) => Math.max(0, Math.min(255, Math.round(Number(n)))));
+    setTargetRgb(r, g, b);
+  }
+  applyVolume();
+  syncStatusDisplay();
+}
+
+function loadSettings() {
+  let saved = null;
+  try {
+    saved = JSON.parse(localStorage.getItem(SETTINGS_KEY));
+  } catch (err) {
+    saved = null;
+  }
+  applySettings({ ...DEFAULTS, ...(saved || {}) });
+  highlightPixels.checked = saved?.highlight !== false;
+  if (saved && isValidRegion(saved.region)) {
+    useDefaultRegion = false;
+    normRegion = saved.region;
+    regionInfo.textContent = "선택 영역: 저장된 영역 (공유 시작 시 적용)";
+  }
+}
+
+document.getElementById("resetBtn").addEventListener("click", () => {
+  if (!confirm("감지 영역, 알림음, 타이머, 글자 크기를 기본값으로 되돌릴까요?")) return;
+  nextRuneAt = null;
+  remainingRepeats = 0;
+  alertAudio.pause();
+
+  applySettings(DEFAULTS);
+
+  // 선택 영역 → 기본 영역
+  highlightPixels.checked = true;
+  renderPreview();
+  resetRegion();
+
+  // 알림 소리 → 기본 파일
+  if (audioObjectUrl) {
+    URL.revokeObjectURL(audioObjectUrl);
+    audioObjectUrl = null;
+  }
+  audioFileInput.value = "";
+  initDefaultAudio();
+
+  // 스포이드 모드 해제 + 스캔 간격 재적용
+  setEyedropper(false);
+  restartTimer();
+
+  saveSettings();
+  refreshUI();
+  notifyUser("설정을 초기화했어요.");
+});
+
+document.getElementById("cycleStartBtn").addEventListener("click", () => {
+  nextRuneAt = Date.now() + getCycleMs();
+  updateSubText();
+});
+document.getElementById("cycleClearBtn").addEventListener("click", () => {
+  nextRuneAt = null;
+  updateSubText();
+});
+setInterval(updateSubText, 500);
+
+loadSettings();
+restartTimer();
+Object.values(NUMBER_FIELDS).forEach((id) => {
+  const input = document.getElementById(id);
+  input.addEventListener("input", saveSettings);
+  input.addEventListener("change", () => {
+    input.value = readNumber(input);
+    saveSettings();
+  });
+});
+
+const byId = (id) => document.getElementById(id);
+const all = (selector) => Array.from(document.querySelectorAll(selector));
+let messageTimer;
+function notifyUser(text) {
+  clearTimeout(messageTimer);
+  byId("notice").textContent = text;
+  byId("notice").hidden = false;
+  messageTimer = setTimeout(() => {
+    byId("notice").hidden = true;
+  }, 2600);
+}
+function setEyedropper(on) {
+  eyedropMode = on && !!stream;
+  eyedropBtn.classList.toggle("active", eyedropMode);
+  eyedropBtn.setAttribute("aria-pressed", String(eyedropMode));
+  eyedropBtn.querySelector("span").textContent = eyedropMode ? "선택 취소" : "스포이드";
+  document.body.classList.toggle("picking", eyedropMode);
+  byId("stageHint").textContent = eyedropMode ? "원하는 색을 클릭하세요." : "미니맵 영역을 드래그하세요.";
+}
+function refreshUI() {
+  all('input[type="range"]').forEach((input) => {
+    const pct = ((input.value - input.min) * 100) / (input.max - input.min);
+    input.style.setProperty("--percent", pct + "%");
+  });
+  all("[data-value]").forEach((el) => {
+    el.textContent = byId(el.dataset.value).value;
+  });
+  all("[data-color]").forEach((el) => {
+    el.style.backgroundColor = colorPicker.value;
+  });
+  updateSubText();
+}
+document.addEventListener("input", refreshUI);
+document.addEventListener("change", refreshUI);
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && eyedropMode) setEyedropper(false);
+});
+all("[data-step]").forEach((button) =>
+  button.addEventListener("click", () => {
+    const input = byId(button.dataset.input);
+    input.value = readNumber(input, readNumber(input) + Number(button.dataset.step));
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+  }),
+);
+all("[data-panel]").forEach((button) =>
+  button.addEventListener("click", () => {
+    all("[data-panel]").forEach((other) => {
+      const chosen = other === button;
+      other.setAttribute("aria-pressed", String(chosen));
+      byId(other.dataset.panel).hidden = !chosen;
+    });
+  }),
+);
+all("[data-open]").forEach((button) =>
+  button.addEventListener("click", () => {
+    const dialog = byId(button.dataset.open);
+    dialog.showModal();
+  }),
+);
+all("dialog").forEach((dialog) => {
+  dialog.addEventListener("click", (event) => {
+    if (event.target === dialog) {
+      const box = dialog.getBoundingClientRect();
+      if (
+        event.clientX < box.left ||
+        event.clientX > box.right ||
+        event.clientY < box.top ||
+        event.clientY > box.bottom
+      )
+        dialog.close();
+    }
+  });
+  dialog.querySelector(".close").addEventListener("click", () => dialog.close());
+});
+all(".choose-file").forEach((btn) => btn.addEventListener("click", () => audioFileInput.click()));
+function reflectSound() {
+  const on = !alertAudio.paused;
+  testSoundBtn.querySelector("span").textContent = on ? "재생 중지" : "미리 듣기";
+  testSoundBtn.classList.toggle("playing", on);
+}
+["play", "pause", "ended", "emptied"].forEach((event) => alertAudio.addEventListener(event, reflectSound));
+samplePreviewBtn.addEventListener("click", () => {
+  if (!showingSample) return;
+  const preview = byId("previewBox");
+  const box = preview.getBoundingClientRect();
+  if (box.bottom > innerHeight || box.top < 0) preview.scrollIntoView({ block: "center", behavior: "smooth" });
+});
+window.addEventListener("pagehide", () => {
+  if (stream || pendingShare) stopSharing();
+  if (popupWin && !popupWin.closed) popupWin.close();
+});
+setShareState("공유 중지됨");
+refreshUI();
