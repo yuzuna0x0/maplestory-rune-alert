@@ -2,7 +2,11 @@
 
 사냥 중 미니맵에 룬이 나타나면 소리와 배너로 알려 줍니다. 공유 화면은 브라우저 안에서만 처리하고 서버로 보내지 않습니다. 게임 프로그램에 접근하거나 게임을 조작하지 않습니다.
 
-[룬 알리미 열기](https://yuzuna0x0.github.io/maplestory-rune-alert/) · [알림음 저장과 복원](#알림음-저장과-복원) · [감지 문제 해결](#감지-문제-해결)
+<a href="https://yuzuna0x0.github.io/maplestory-rune-alert/">
+  <img src="https://img.shields.io/badge/룬_알리미_열기-8257E5?style=for-the-badge" width="240" alt="룬 알리미 열기">
+</a>
+
+[알림음 저장과 복원](#알림음-저장과-복원) · [감지 문제 해결](#감지-문제-해결)
 
 ![루나 대기 화면의 화면 공유 시작과 튜토리얼 버튼](docs/luna-start.png)
 
