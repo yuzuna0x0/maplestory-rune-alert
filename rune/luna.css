@@ -1,63 +1,15 @@
-@font-face {
-  font-family: RuneUI;
-  font-weight: 100 900;
-  font-display: swap;
-  src: url(./assets/rune-ui.woff2) format("woff2");
+.luna {
+  --scene: url(../assets/luna.webp);
 }
-* {
-  box-sizing: border-box;
-}
-:root {
-  color-scheme: dark;
-  font-family: RuneUI, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
-  -webkit-font-smoothing: antialiased;
-  text-rendering: optimizeLegibility;
-}
-body {
-  margin: 0;
-  min-height: 100vh;
-  background: var(--base);
-  color: var(--text);
-  font-size: 15px;
-  line-height: 1.45;
-  font-weight: 500;
-  letter-spacing: -0.018em;
-  word-break: keep-all;
-  --round: 5px;
-  --control: 5px;
-  --danger: #ff7c91;
-  --hover: color-mix(in srgb, var(--soft), var(--text) 6%);
-  --tint: color-mix(in srgb, var(--accent) 11%, transparent);
-  --inner: 25px;
-}
-::selection {
-  background: var(--accent);
-  color: var(--ink);
-}
-:focus-visible,
 .picker:focus-within {
   outline: 2px solid var(--accent);
   outline-offset: 4px;
 }
-h1,
-h2,
-h3,
-p {
-  margin: 0;
+.picker:hover {
+  background: var(--hover);
+  border-color: color-mix(in srgb, var(--line), var(--text) 15%);
 }
-h1,
-h2,
-h3 {
-  line-height: 1.25;
-  font-weight: 735;
-  letter-spacing: -0.03em;
-}
-h1,
-h2,
-.bar-inner,
-nav,
 .actions,
-.panel-head,
 .field,
 .preview-bottom,
 .timer-toolbar,
@@ -72,145 +24,11 @@ nav,
   display: flex;
   align-items: center;
 }
-h1 {
-  font-size: 23px;
-  gap: 10px;
-  letter-spacing: -0.045em;
-}
-h2 {
-  font-size: 18px;
-  gap: 9px;
-}
-h2 .ico {
-  color: var(--accent);
-  width: 21px;
-  height: 21px;
-}
-h3 {
-  font-size: 16px;
-}
-strong,
-b {
-  font-weight: 680;
-}
-input,
-button,
-output {
-  font: inherit;
-  color: inherit;
-  letter-spacing: inherit;
-  min-width: 0;
-  margin: 0;
-  font-variant-numeric: tabular-nums;
-}
-input,
-button,
-summary {
-  -webkit-tap-highlight-color: transparent;
-}
-button {
-  cursor: pointer;
-  padding: 0 16px;
-  border: 1px solid var(--line);
-  border-radius: var(--round);
-  background: var(--soft);
-  height: 42px;
-  display: inline-flex;
-  gap: 8px;
-  align-items: center;
-  justify-content: center;
-  font-weight: 620;
-  font-size: 14px;
-  white-space: nowrap;
-  transition:
-    background-color 0.16s,
-    color 0.16s,
-    border-color 0.16s,
-    box-shadow 0.16s,
-    transform 0.16s;
-}
-button:disabled {
-  opacity: 0.44;
-  cursor: default;
-}
-button:not(:disabled):hover,
-.picker:hover {
-  background: var(--hover);
-  border-color: color-mix(in srgb, var(--line), var(--text) 15%);
-}
-button:not(:disabled):active {
-  transform: translateY(1px);
-}
-button.ghost {
-  border: 0;
-  background: none;
-  color: var(--muted);
-  padding: 0 10px;
-}
-button.ghost:hover:not(:disabled) {
-  background: var(--soft);
-  color: var(--text);
-}
-button.primary {
-  background: var(--accent);
-  color: var(--ink);
-  border-color: transparent;
-  font-weight: 705;
-}
-button.primary:not(:disabled):hover {
-  background: color-mix(in srgb, var(--accent), white 10%);
-  border-color: transparent;
-  box-shadow: 0 4px 28px var(--tint);
-}
-button.danger {
-  color: var(--danger);
-  background: color-mix(in srgb, var(--danger) 10%, var(--panel));
-  border-color: color-mix(in srgb, var(--danger) 30%, transparent);
-}
-button.small {
-  font-size: 13px;
-  height: 35px;
-  padding: 0 12px;
-  gap: 6px;
-}
-.ico {
-  height: 18px;
-  width: 18px;
-  flex-shrink: 0;
-  vertical-align: middle;
-}
-.small .ico {
-  width: 15px;
-  height: 15px;
-}
-.logo {
-  width: 44px;
-  height: 44px;
-  flex: none;
-}
-.container {
-  width: min(var(--max, 1100px), calc(100% - 88px));
-  margin-inline: auto;
-}
-.bar-inner,
-.panel-head,
 .preview-bottom,
 .field,
 .footer-tools {
   justify-content: space-between;
   gap: 12px;
-}
-.bar-inner {
-  height: 86px;
-}
-nav {
-  gap: 12px;
-}
-nav button {
-  height: 38px;
-}
-nav .mini {
-  padding: 0 14px;
 }
 .status {
   position: relative;
@@ -289,7 +107,6 @@ body:is(.sharing, .pending) :is(#startBtn, #tutorialBtn),
 body:not(.sharing, .pending) #stopBtn {
   display: none;
 }
-[hidden],
 body:not(.sharing) .stage,
 .sharing .empty,
 body:not(.sharing) :is(#previewCanvas, .preview-hint) {
@@ -719,32 +536,6 @@ input::-webkit-inner-spin-button {
   width: 15px;
   height: 15px;
 }
-dialog {
-  width: min(440px, calc(100% - 32px));
-  border: 1px solid var(--line);
-  background: var(--panel);
-  color: var(--text);
-  padding: 25px 27px 28px;
-  border-radius: 8px;
-  box-shadow: 0 24px 80px #10101538;
-  max-height: 88dvh;
-}
-dialog::backdrop {
-  background: #07071388;
-  backdrop-filter: blur(6px);
-}
-dialog h2 {
-  font-size: 20px;
-}
-dialog .close {
-  width: 34px;
-  height: 34px;
-  padding: 0;
-  margin-right: -6px;
-}
-dialog .panel-head {
-  margin-bottom: 14px;
-}
 dialog .settings .field {
   min-height: 60px;
 }
@@ -770,70 +561,17 @@ dialog .settings .field {
   border-radius: 12px;
   padding: 11px 14px;
 }
-#notice {
-  position: fixed;
-  bottom: 26px;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 10;
-  text-align: center;
-  padding: 12px 21px;
-  border-radius: 12px;
-  background: var(--text);
-  color: var(--base);
-  font-size: 14px;
-  font-weight: 650;
-  box-shadow: 0 6px 32px #1113;
-}
 @media (prefers-reduced-motion: no-preference) {
   .pulse #statusText {
     text-shadow: 0 0 22px color-mix(in srgb, var(--danger) 50%, transparent);
   }
 }
 @media (max-width: 1050px) {
-  .container {
-    width: calc(100% - 54px);
-  }
-  body {
-    --inner: 21px;
-  }
   .field {
     font-size: 14px;
   }
 }
 @media (max-width: 760px) {
-  body {
-    --inner: 19px;
-  }
-  .container {
-    width: calc(100% - 32px);
-    max-width: 580px;
-  }
-  .bar-inner {
-    height: 71px;
-  }
-  h1 {
-    font-size: 20px;
-    gap: 7px;
-  }
-  .logo {
-    width: 32px;
-    height: 32px;
-  }
-  nav {
-    gap: 6px;
-  }
-  nav button {
-    font-size: 13px;
-    gap: 6px;
-    height: 35px;
-  }
-  nav button.ghost span {
-    display: none;
-  }
-  nav .mini {
-    padding-inline: 10px;
-  }
   .actions button {
     height: 46px;
     font-size: 15px;
@@ -850,9 +588,6 @@ dialog .settings .field {
   }
   .field {
     min-height: 55px;
-  }
-  h2 {
-    font-size: 17px;
   }
   .preview-bottom {
     font-size: 13px;
@@ -896,38 +631,13 @@ dialog .settings .field {
   .status #statusHint {
     font-size: 14px;
   }
-  .container {
-    width: calc(100% - 24px);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  * {
-    animation: none !important;
-    transition: none !important;
-    scroll-behavior: auto !important;
-  }
-}
-
-.luna {
-  --scene: url(./assets/luna.webp);
-  --base: #101018;
-  --text: #f5f4ff;
-  --muted: #aaa9be;
-  --panel: #1a1a26;
-  --well: #13131f;
-  --soft: #242433;
-  --line: #333344;
-  --divider: #2b2b3b;
-  --accent: #b7a0ff;
-  --ink: #231739;
-  --max: 1112px;
-  background: radial-gradient(ellipse 900px 520px at 57% 2%, #201d374f, transparent 95%), var(--base);
-}
-.luna .bar-inner {
-  height: 90px;
 }
 main.container {
   position: relative;
+}
+/* 공유 중에는 두 탭에서 같은 배너와 중지 버튼을 사용한다. */
+body:not(.sharing, .pending):has(#runePanel[hidden]) :is(.resting-character, .hero) {
+  display: none;
 }
 /* Keep the original 1:1 sprite. Its paws cross the banner edge at source row 196. */
 .resting-character {
@@ -1093,27 +803,6 @@ main.container {
   background: var(--accent);
   border-radius: 3px;
 }
-.luna .bar-inner h1 {
-  gap: 8px;
-}
-@media (max-width: 359px) {
-  .bar-inner {
-    gap: 6px;
-  }
-  .luna .bar-inner h1 {
-    font-size: 17px;
-    gap: 5px;
-  }
-  nav .mini {
-    padding-inline: 6px;
-  }
-}
-.luna .mini {
-  background: #1c1c28;
-}
-.luna .bar-inner .ghost {
-  color: #c4c3d6;
-}
 .luna .hero .status {
   max-width: 55%;
 }
@@ -1152,9 +841,6 @@ main.container {
   }
 }
 @media (max-width: 760px) {
-  .luna .bar-inner {
-    height: 72px;
-  }
   .luna .resting-character {
     left: calc(50% - 39px);
   }
@@ -1216,12 +902,6 @@ main.container {
   }
   .tab-card {
     min-height: 290px;
-  }
-}
-@media (max-width: 515px) {
-  .luna .bar-inner {
-    height: 98px;
-    padding-bottom: 32px;
   }
 }
 @media (max-width: 390px) {
@@ -1304,23 +984,14 @@ body.luna.sharing #previewBox {
   min-height: 112px;
 }
 @media (min-width: 761px) {
-  body.sharing .container {
-    width: min(872px, calc(100% - 32px));
-  }
   body.sharing .columns {
     grid-template-columns: minmax(0, 1fr);
-  }
-  body.sharing .bar-inner {
-    height: 74px;
   }
   body.sharing .stage .panel-head {
     margin-bottom: 12px;
   }
 }
 @media (min-width: 1270px) {
-  body.sharing .container {
-    width: min(1280px, calc(100% - 40px));
-  }
   body.luna.sharing .monitor-col {
     display: contents;
   }

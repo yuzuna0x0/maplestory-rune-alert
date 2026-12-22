@@ -4,17 +4,32 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <meta name="theme-color" content="#101018" />
+    <meta name="description" content="yuzurenai에서 메이플스토리 미니맵의 룬을 감지하고, 메이플 옥션의 월드별 구매가를 관세까지 포함해 비교하세요." />
     <title>찍계는 안된다이~~~</title>
     <link rel="icon" href="./assets/guide-face.svg" type="image/svg+xml" sizes="any" />
-    <link rel="stylesheet" href="./luna.css" />
-    <link rel="stylesheet" href="./tutorial.css" />
+    <link rel="stylesheet" href="./common/ui.css" />
+    <link rel="stylesheet" href="./rune/luna.css" />
+    <link rel="stylesheet" href="./tutorial/tutorial.css" />
+    <link rel="stylesheet" href="./auction/auction.css" />
   </head>
   <body class="luna">
     <header class="bar">
       <div class="container bar-inner">
         <h1>
-          <img src="./assets/guide-face.svg" class="logo" alt="" />
-          찍계는 안된다이~~~
+          <span class="tool-tabs" role="tablist" aria-label="메이플스토리 도구">
+            <button type="button" id="runeTab" data-tool="rune" data-help="help" role="tab" aria-selected="true" aria-controls="runePanel"
+                    title="찍계는 안된다이~~~ · 룬 알리미">
+              <img src="./assets/guide-face.svg" class="logo" alt="" />
+              <span class="long-name">찍계는 안된다이~~~</span>
+              <span class="short-name">룬 알리미</span>
+            </button>
+            <button type="button" id="auctionTab" data-tool="auction" data-help="auctionHelp" role="tab" aria-selected="false" aria-controls="auctionPanel" tabindex="-1"
+                    title="손해는 안된다이~~~ · 경매장 관세 계산기">
+              <img src="./auction/auction-face.svg" class="logo" alt="" />
+              <span class="long-name">손해는 안된다이~~~</span>
+              <span class="short-name">관세 계산기</span>
+            </button>
+          </span>
         </h1>
         <nav>
           <button class="ghost" data-open="help" aria-label="사용 가이드">
@@ -34,7 +49,7 @@
             </svg>
             <span>사용 가이드</span>
           </button>
-          <button id="popupBtn" class="mini">
+          <button id="popupBtn" class="mini" title="룬 상태 미니 창 열기" aria-label="미니 창">
             <svg
               class="ico i-picture-in-picture-2"
               aria-hidden="true"
@@ -132,6 +147,7 @@
           </div>
         </div>
       </section>
+    <div id="runePanel" role="tabpanel" aria-labelledby="runeTab">
       <div class="columns">
         <div class="monitor-col">
           <section class="stage">
@@ -776,13 +792,131 @@
           </button>
         </div>
         <p class="credits" lang="en">
-          made by Codex with yuzuna0x0 &nbsp;|&nbsp;
-          <a href="https://github.com/yuzuna0x0/maplestory-rune-alert" target="_blank" rel="noopener noreferrer">
+          yuzurenai &nbsp;|&nbsp;
+          <a href="https://github.com/yuzuna0x0/yuzurenai" target="_blank" rel="noopener noreferrer">
             GitHub
           </a>
         </p>
       </footer>
+    </div>
+    <section id="auctionPanel" role="tabpanel" aria-labelledby="auctionTab" hidden>
+      <div class="auction-head">
+        <h2>
+          <svg class="ico" aria-hidden="true"><use href="#i-bag" /></svg>
+          경매장 관세 계산기 <small id="exampleMark" hidden>예시</small>
+        </h2>
+        <div class="auction-tools">
+          <button class="ghost small" id="sample">예시 넣기</button>
+          <button class="ghost small" id="clear" title="메포 시세를 유지하고 매물 정보만 초기화">
+            <svg class="ico" aria-hidden="true"><use href="#i-reset" /></svg>초기화
+          </button>
+        </div>
+      </div>
+      <div class="auction-columns">
+        <section class="auction-inputs" aria-label="거래 조건">
+          <div class="market">
+            <div class="rate-row">
+              <label for="rate"><svg class="ico" aria-hidden="true"><use href="#i-coin" /></svg>메포 시세</label>
+              <span>1억 메소당</span>
+              <div class="amount">
+                <input id="rate" value="2,300" inputmode="decimal" maxlength="14" aria-label="1억 메소당 메포 시세" aria-describedby="quote" />
+                <span>메포</span>
+              </div>
+            </div>
+            <div class="rate-caption"><span role="status" id="quote"></span><span id="typeHint"></span></div>
+          </div>
+          <div class="auction-pair">
+            <div>
+              <label for="home">내 월드 단가</label>
+              <div class="amount"><input id="home" maxlength="36" placeholder="예) 5,000" aria-describedby="homeHint" /><span>메소</span></div>
+              <p id="homeHint"></p>
+            </div>
+            <div>
+              <label for="away">타 월드 단가</label>
+              <div class="amount"><input id="away" maxlength="36" placeholder="예) 1,000" aria-describedby="awayHint" /><span>메소</span></div>
+              <p id="awayHint"></p>
+            </div>
+          </div>
+          <div class="auction-pair">
+            <div>
+              <label for="qty">1회 구매 수량</label>
+              <div class="amount"><input id="qty" value="1" maxlength="10" inputmode="numeric" aria-describedby="count" /><span>개</span></div>
+            </div>
+            <button class="ghost" id="swap" title="수량과 결제 횟수 맞바꾸기" aria-label="수량과 결제 횟수 맞바꾸기">
+              <svg class="ico" aria-hidden="true"><use href="#i-swap" /></svg>
+            </button>
+            <div>
+              <label for="times">결제 횟수</label>
+              <div class="amount"><input id="times" value="1" maxlength="10" inputmode="numeric" aria-describedby="count" /><span>회</span></div>
+            </div>
+          </div>
+          <p id="count"></p>
+          <div class="override">
+            <label for="actual">결제창 관세 <small>1회 기준 · 선택</small></label>
+            <div class="amount">
+              <input id="actual" maxlength="18" inputmode="numeric" placeholder="비워 두면 자동 계산" aria-describedby="actualHint" /><span>메포</span>
+            </div>
+            <p id="actualHint"></p>
+          </div>
+        </section>
+        <section class="auction-results" aria-label="최종 구매가 비교">
+          <div class="auction-summary">
+            <div class="cost">
+              <span><svg class="ico" aria-hidden="true"><use href="#i-home" /></svg>내 월드 최종 구매가</span>
+              <b id="local">—</b>
+            </div>
+            <div class="cost">
+              <span><svg class="ico" aria-hidden="true"><use href="#i-world" /></svg>타 월드 최종 구매가</span>
+              <b id="total">—</b>
+            </div>
+            <div id="verdict" role="status" aria-atomic="true">
+              <span id="basis"></span><strong id="difference"></strong>
+            </div>
+            <p id="limit"></p>
+          </div>
+          <div class="auction-detail">
+            <h3>
+              타 월드 계산 상세
+              <img class="auction-mascot" data-pose="rest" src="./assets/resting-character.png" alt="" draggable="false" />
+              <img class="auction-mascot" data-pose="loss" src="./auction/mascot-ghost.png" alt="" draggable="false" hidden />
+              <img class="auction-mascot" data-pose="gain" src="./auction/mascot-flying.png" alt="" draggable="false" hidden />
+            </h3>
+            <dl>
+              <div><dt>매물 총액</dt><dd id="base"></dd></div>
+              <div><dt id="feeLabel">예상 관세</dt><dd id="feeTotal"><span id="feeFormula"></span><span id="feeAmount"></span></dd></div>
+              <div><dt>관세 환산액</dt><dd id="extra"></dd></div>
+              <div><dt>실질 단가</dt><dd id="unit"></dd></div>
+            </dl>
+            <p id="threshold"></p>
+          </div>
+        </section>
+      </div>
+    </section>
     </main>
+    <svg width="0" height="0" class="auction-icons" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+      <symbol id="i-reset" viewBox="0 0 24 24"><path d="M3 4v6h6m-6 0a9 9 0 1 1 1.7 7"/></symbol>
+      <symbol id="i-swap" viewBox="0 0 24 24"><path d="M3 8h17l-5-5M21 16H4l5 5"/></symbol>
+      <symbol id="i-bag" viewBox="0 0 24 24"><path d="M4 7h16l1 13a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1L4 7ZM8 9V6a4 4 0 0 1 8 0v3"/></symbol>
+      <symbol id="i-home" viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/></symbol>
+      <symbol id="i-world" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><ellipse cx="12" cy="12" rx="4" ry="9.5"/><path d="M3 12h18"/></symbol>
+      <symbol id="i-coin" viewBox="0 0 24 24"><ellipse cx="9" cy="6" rx="7" ry="3"/><path d="M2 6v8c0 1.8 3 3 7 3M2 10c0 1.7 3 3 7 3M16 6v3"/><circle cx="16" cy="16" r="6"/><path d="M16 14v4"/></symbol>
+    </svg>
+    <dialog id="auctionHelp" aria-labelledby="auctionHelpTitle">
+      <div class="panel-head">
+        <h2 id="auctionHelpTitle">관세 계산기 사용 가이드</h2>
+        <button class="ghost close" aria-label="닫기"><svg class="ico" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m5 5 14 14M5 19 19 5" /></svg></button>
+      </div>
+      <h3>같은 수량으로 비교하기</h3>
+      <p>가격은 개당 메소로 입력하세요. 150,000,000과 1억 5천만, 1.5억을 모두 인식합니다. 소수는 마지막 단위에만 쓸 수 있어요.</p>
+      <p>100개를 한 번에 사면 100개 × 1회, 하나씩 사면 1개 × 100회로 입력하세요. 가운데 화살표로 두 값을 맞바꿀 수 있어요. 다른 판매자의 매물은 따로 계산하세요.</p>
+      <h3>관세와 이득 계산</h3>
+      <p>내 월드는 관세가 없습니다. 타 월드는 결제 건당 가격의 10%에 해당하는 메포를 내며 최소 10메포입니다. 매물 총액에 관세의 메소 가치를 더해 비교합니다.</p>
+      <p>내 월드보다 타 월드가 저렴하면 이득, 비싸면 손해입니다. 계산은 반올림 전 값으로 합니다. 구매 상한은 예상 관세를 적용한 정수 단가 기준입니다.</p>
+      <h3>메포 시세</h3>
+      <p>1억 메소당 메포를 직접 입력하세요. 기본값은 2,300메포입니다. 이 브라우저에는 시세만 저장되며 초기화를 눌러도 시세는 유지됩니다.</p>
+      <p>옥션 관세 환산 비율은 매일 오전 10시에 갱신됩니다. 입력한 시세나 소수점 처리에 따라 예상 관세가 달라질 수 있으니 정확한 비교는 결제창 관세를 입력하세요.</p>
+      <p class="sources"><a href="https://maplestory.nexon.com/Guide/N23GameInformation/Articles/394" target="_blank" rel="noopener noreferrer">메이플 옥션 공식 가이드</a> · <a href="https://maplestory.nexon.com/News/Update/818" target="_blank" rel="noopener noreferrer">12월 17일 업데이트</a></p>
+    </dialog>
     <dialog id="help" aria-labelledby="helpTitle">
       <div class="panel-head">
         <h2 id="helpTitle">사용 가이드</h2>
@@ -906,7 +1040,7 @@
         </p>
         <a
           class="github-help"
-          href="https://github.com/yuzuna0x0/maplestory-rune-alert/blob/main/README.md#사용법"
+          href="https://github.com/yuzuna0x0/yuzurenai#룬-알리미"
           target="_blank"
           rel="noopener noreferrer"
           aria-label="GitHub에서 사용법 보기 (새 탭)"
@@ -1015,13 +1149,16 @@
           <button id="tutorialAction" autofocus>영역 자동 선택</button>
         </div>
       </div>
-      <audio id="tutorialAudio" preload="none" src="./alert.mp3"></audio>
+      <audio id="tutorialAudio" preload="none" src="./rune/alert.mp3"></audio>
     </dialog>
     <canvas id="scanCanvas" hidden></canvas>
     <div id="notice" role="status" hidden></div>
-    <audio id="alertAudio" preload="auto" src="./alert.mp3"></audio>
-    <script src="./rune-alert.js"></script>
-    <script defer src="./assets/tutorial/minimaps.js"></script>
-    <script defer src="./tutorial.js"></script>
+    <audio id="alertAudio" preload="auto" src="./rune/alert.mp3"></audio>
+    <script src="./common/ui.js"></script>
+    <script src="./rune/rune-alert.js"></script>
+    <script src="./auction/auction-math.js"></script>
+    <script src="./auction/auction.js"></script>
+    <script defer src="./tutorial/assets/minimaps.js"></script>
+    <script defer src="./tutorial/tutorial.js"></script>
   </body>
 </html>

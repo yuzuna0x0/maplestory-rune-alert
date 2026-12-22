@@ -84,24 +84,36 @@ const remindSecInput = document.getElementById("remindSecInput");
 let tickWorker = null;
 let workerFailed = false;
 function positionRegion() {
-  if (!stream || !video.videoWidth || dragging) return;
+  if (!stream || !video.videoWidth || !video.videoHeight || dragging) return;
   if (!useDefaultRegion) {
     showRegion();
     return;
   }
-  const rect = video.getBoundingClientRect();
-  if (rect.width <= 0 || rect.height <= 0) return;
+  let { width, height } = video.getBoundingClientRect();
+  if (!width || !height) {
+    // 첫 프레임 전에 계산기로 이동하면 숨겨진 영상의 표시 크기는 0이다.
+    // 이미 정한 영역은 유지하고, 처음에만 CSS의 최대 크기로 표시 비율을 구한다.
+    if (normRegion) return;
+    const style = getComputedStyle(video);
+    const ratio = Math.min(
+      1,
+      parseFloat(style.maxWidth) / video.videoWidth || 1,
+      parseFloat(style.maxHeight) / video.videoHeight || 1,
+    );
+    width = video.videoWidth * ratio;
+    height = video.videoHeight * ratio;
+  }
 
-  const x = Math.max(0, Math.min(rect.width - 1, DEFAULT_PX_REGION.x));
-  const y = Math.max(0, Math.min(rect.height - 1, DEFAULT_PX_REGION.y));
-  const w = Math.max(1, Math.min(rect.width - x, DEFAULT_PX_REGION.w));
-  const h = Math.max(1, Math.min(rect.height - y, DEFAULT_PX_REGION.h));
+  const x = Math.max(0, Math.min(width - 1, DEFAULT_PX_REGION.x));
+  const y = Math.max(0, Math.min(height - 1, DEFAULT_PX_REGION.y));
+  const w = Math.max(1, Math.min(width - x, DEFAULT_PX_REGION.w));
+  const h = Math.max(1, Math.min(height - y, DEFAULT_PX_REGION.h));
 
   normRegion = {
-    x: x / rect.width,
-    y: y / rect.height,
-    w: w / rect.width,
-    h: h / rect.height,
+    x: x / width,
+    y: y / height,
+    w: w / width,
+    h: h / height,
   };
   showRegion();
 }
@@ -1144,17 +1156,8 @@ Object.values(NUMBER_FIELDS).forEach((id) => {
   });
 });
 
-const byId = (id) => document.getElementById(id);
-const all = (selector) => Array.from(document.querySelectorAll(selector));
-let messageTimer;
-function notifyUser(text) {
-  clearTimeout(messageTimer);
-  byId("notice").textContent = text;
-  byId("notice").hidden = false;
-  messageTimer = setTimeout(() => {
-    byId("notice").hidden = true;
-  }, 2600);
-}
+const runePanel = byId("runePanel");
+const all = (selector) => Array.from(runePanel.querySelectorAll(selector));
 function setEyedropper(on) {
   eyedropMode = on && !!stream;
   eyedropBtn.classList.toggle("active", eyedropMode);
@@ -1176,8 +1179,8 @@ function refreshUI() {
   });
   updateSubText();
 }
-document.addEventListener("input", refreshUI);
-document.addEventListener("change", refreshUI);
+runePanel.addEventListener("input", refreshUI);
+runePanel.addEventListener("change", refreshUI);
 document.addEventListener("keydown", (event) => {
   if (event.key === "Escape" && eyedropMode) setEyedropper(false);
 });
@@ -1198,27 +1201,6 @@ all("[data-panel]").forEach((button) =>
     });
   }),
 );
-all("[data-open]").forEach((button) =>
-  button.addEventListener("click", () => {
-    const dialog = byId(button.dataset.open);
-    dialog.showModal();
-  }),
-);
-all("dialog").forEach((dialog) => {
-  dialog.addEventListener("click", (event) => {
-    if (event.target === dialog) {
-      const box = dialog.getBoundingClientRect();
-      if (
-        event.clientX < box.left ||
-        event.clientX > box.right ||
-        event.clientY < box.top ||
-        event.clientY > box.bottom
-      )
-        dialog.close();
-    }
-  });
-  dialog.querySelector(".close").addEventListener("click", () => dialog.close());
-});
 all(".choose-file").forEach((btn) => btn.addEventListener("click", () => audioFileInput.click()));
 function reflectSound() {
   const on = !alertAudio.paused;
