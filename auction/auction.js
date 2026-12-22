@@ -39,7 +39,7 @@
   }
 
   function marketStatus(rate) {
-    const quote = rate ? '1메포 ≈ '+fraction(scale,rate)+'메소' : '시세는 0보다 크게 소수 둘째 자리까지 입력하세요.';
+    const quote = rate ? '10메포 ≈ '+fraction(10n*scale,rate)+'메소' : '시세는 0보다 크게 소수 둘째 자리까지 입력하세요.';
     note('quote',quote,!rate);
     flag('rate',!rate);
     el('typeHint').hidden = !rate;
@@ -61,7 +61,7 @@
     el('verdict').dataset.state=state;
     const pose = state==='gain' || state==='loss' ? state : 'rest';
     for (const image of mascots) image.hidden = image.dataset.pose !== pose;
-    put('basis',state==='same'?'두 월드 모두':'타 월드 구매 시');
+    put('basis',state==='equivalent'?'내 월드 환산 단가':state==='same'?'두 월드 모두':'타 월드 구매 시');
     put('difference',amount);
     put('limit',limit);
   }
@@ -87,7 +87,12 @@
     note('actualHint',invalidFee?'관세는 10메포 이상의 정수로 입력하세요.':
       actual?'입력한 메포를 결제 횟수만큼 적용합니다.':'타 월드 단가나 수량을 바꾸면 예상 관세로 돌아갑니다.',invalidFee);
     note('threshold',rate100?'1회 결제액이 '+fmt(100n*scale/rate100)+'메소 이하면 최소 관세 10메포가 적용됩니다.':'메포 시세를 확인하세요.');
-    showCost('local',home && count ? home*count : null);
+    const equivalent = !value('home') && !!price && !!count && !!rate100 && !invalidFee;
+    el('localLabel').parentElement.querySelector('use').setAttribute('href',equivalent?'#i-world':'#i-home');
+    el('totalLabel').parentElement.querySelector('use').setAttribute('href',equivalent?'#i-coin':'#i-world');
+    put('localLabel',equivalent?'타 월드 매물 총액':'내 월드 최종 구매가');
+    put('totalLabel',equivalent?'관세 포함 실구매가':'타 월드 최종 구매가');
+    showCost('local',equivalent ? price*count : home && count ? home*count : null);
     put('base',price && count ? fmt(price*count)+'메소' : '—');
     put('feeLabel',actual!==null && !invalidFee?'입력 관세 합계':'예상 관세');
     put('feeFormula','');
@@ -97,7 +102,7 @@
       const msg=invalidFee?'결제창 관세를 확인하세요.':
         !rate100?'메포 시세를 입력하세요.':!count?'수량과 결제 횟수를 확인하세요.':
         value('away')?'타 월드 단가를 확인하세요.':
-        !home?'두 월드의 단가를 입력해 보세요.':'타 월드 단가를 입력해 보세요.';
+        '타 월드 단가를 입력해 보세요.';
       verdict('idle',msg,'단가에 1억 5천만 또는 1.5억처럼 입력할 수 있어요.');
       return;
     }
@@ -112,9 +117,16 @@
     }
     put('extra',money(r.extra,r.den));
     el('total').title=fraction(r.total,r.den)+'메소';
-    put('unit',fraction(r.total,r.den*r.count)+'메소');
+    const unitDen=r.den*r.count;
+    const unitText=fraction(r.total,unitDen)+'메소';
+    put('unit',unitText);
+    if (equivalent) {
+      verdict('equivalent',(r.total%unitDen?'약 ':'')+unitText,
+        '관세 '+feeStr+'를 메소로 환산해 포함했어요.');
+      return;
+    }
     if (!home) {
-      verdict('idle',value('home')?'내 월드 단가를 확인하세요.':'내 월드 단가를 입력하면 차액을 비교합니다.','타 월드 실질 단가 '+fraction(r.total,r.den*r.count)+'메소');
+      verdict('idle','내 월드 단가를 확인하세요.','타 월드 실질 단가 '+unitText);
       return;
     }
     const cap=r.maxPrice/r.count;

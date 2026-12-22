@@ -5,10 +5,10 @@
   --good: #75e5bf;
   --spacing: 24px;
   --pair-gap: 34px;
-  padding-bottom: 20px;
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
+#auctionPanel footer {margin-top:20px}
 #auctionPanel .ico {
   stroke: currentColor;
   fill: none;
@@ -60,7 +60,7 @@
 .rate-row > span {margin-left:auto; white-space:nowrap; color:#d7d6e8; font-size:14px}
 .rate-row .amount {flex: 0 1 158px}
 #auctionPanel label {font-weight:650}
-#auctionPanel p, .rate-caption {
+#auctionPanel p:not(.credits), .rate-caption {
   color: var(--muted);
   font-size: 13px;
   line-height: 1.55;
@@ -193,7 +193,7 @@ main:has(> #auctionPanel:not([hidden])) > .resting-character {transform:none}
   #auctionPanel label {font-size:14px}
   #auctionPanel .auction-pair p {min-height:20px;margin:3px 0 5px}
   .auction-pair .amount {margin-top:4px}
-  #auctionPanel p,.rate-caption {font-size:12px;margin-top:4px}
+  #auctionPanel p:not(.credits),.rate-caption {font-size:12px;margin-top:4px}
   #auctionPanel #count {margin:4px 0 9px}
   .override {display:grid;grid-template-columns:auto 1fr;gap:0 9px;align-items:center;padding-top:9px}
   .override small {display:block;margin:0;font-size:12px}
