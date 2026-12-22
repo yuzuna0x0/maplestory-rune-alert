@@ -235,11 +235,11 @@ function findMap(src, width, height) {
     const left = Math.max(0, x - pad - 3), top = Math.max(0, y - MapFinder.headerMargin(w));
     const right = Math.min(width, x + w + pad + 3), bottom = Math.min(height, y + h + pad + 3);
     const nearby = readMapPixels(src, left, top, right - left, bottom - top);
-    if (MapFinder.matches(nearby, { x: x - left, y: y - top, w, h }, pad)) return mapBox;
+    if (MapFinder.matches(nearby, { x: x - left, y: y - top, w, h }, pad)) return mapWatch.confirm(mapBox);
   }
   const reduced = readMapPixels(src, 0, 0, width, height,
     Math.max(1, Math.round(width * scale)), Math.max(1, Math.round(height * scale)));
-  const b = MapFinder.find(reduced);
+  const b = mapWatch.confirm(MapFinder.find(reduced), src.timestamp ?? src.currentTime);
   if (!b) return null;
   const x = Math.round(b.x / scale), y = Math.round(b.y / scale);
   return { x, y, scale: b.scale / scale, w: Math.min(width - x, Math.round(b.w / scale)),
@@ -275,7 +275,7 @@ function updateMap(src, width, height) {
   }
   if (now < mapCheckAt) return mapLostAt === null && !!mapBox;
   const box = findMap(src, width, height);
-  mapCheckAt = now + (box ? 5000 : 750);
+  mapCheckAt = now + (box ? 5000 : mapWatch.confirming ? 250 : 750);
   if (!box) {
     mapLostAt ??= now;
     if (mapBox && now - mapLostAt < 1750) {
@@ -290,7 +290,8 @@ function updateMap(src, width, height) {
     }
     mapBox = normRegion = null;
     selBox.style.display = "none";
-    regionInfo.textContent = "미니맵을 찾고 있어요. 미니맵 안쪽을 직접 드래그해도 돼요.";
+    regionInfo.textContent = mapWatch.confirming ? "미니맵 위치를 확인하고 있어요." :
+      "미니맵을 찾고 있어요. 미니맵 안쪽을 직접 드래그해도 돼요.";
     clearRegionResult();
     return false;
   }

@@ -98,6 +98,75 @@ const MapFinder=(()=>{
     return false;
   }
 
+  // A covered rail can leave just one L-shaped corner. Use the actual ends
+  // of the uprights, never the map width, to locate the bottom edge.
+  function partialFrame(image,left,top,right,panel,light,expected=null){
+    const {width,height,data}=image,span=right-left+1;
+    const known=expected!==null;
+    if(!panel||panel.quality<(known ? .60:.72))return null;
+    const s=panel.scale,pad=Math.max(3,Math.ceil(6*s));
+    const corner=Math.max(8,Math.round(18*s));
+    const minH=Math.max(14,Math.round(22*s));
+    const maxH=Math.min(750,span*2,height-top-1,known?expected-top+pad:Infinity);
+    if(maxH<minH)return null;
+
+    // Require a long vertical stroke at a fixed x. Scattered white pixels
+    // at different x positions must not combine into a plausible side.
+    function upright(edge){
+      let best=null;
+      for(let x=Math.max(0,edge-pad);x<=Math.min(width-1,edge+pad);x++){
+        let hits=0,end=0;
+        for(let d=3;d<=maxH;d++){
+          if(light(x,top+d)){hits++;end=d;}
+          if(d-end>Math.max(6,pad*2)&&!known)break;
+        }
+        if(hits&&(!best||hits>best.hits))best={hits,end};
+      }
+      return best;
+    }
+    const a=upright(left),b=upright(right);
+    if(!a||!b)return null;
+    const end=known?expected-top:Math.max(a.end,b.end);
+    if(end<minH-pad)return null;
+    function hasCorner(edge,dir,y){
+      let hits=0;
+      for(let i=2;i<=corner;i++)if(light(edge+dir*i,y))hits++;
+      return hits>=.78*(corner-1);
+    }
+    let bottom=0,strongest=0;
+    for(let d=Math.max(minH,end-pad);d<=Math.min(maxH,end+pad);d++){
+      const y=top+d;
+      const l=hasCorner(left,1,y),r=hasCorner(right,-1,y);
+      if(!(l&&Math.abs(a.end-d)<=pad||r&&Math.abs(b.end-d)<=pad))continue;
+      let hits=0;
+      for(let x=left;x<=right;x++)if(light(x,y))hits++;
+      if(hits>strongest){strongest=hits;bottom=d;}
+    }
+    // With a known rectangle, the same title and two almost complete
+    // uprights can also bridge a fully covered bottom. Never infer this on first sight.
+    if(!bottom&&known&&a.end<end+pad&&b.end<end+pad&&
+       Math.abs(a.end-end)<=pad*2&&Math.abs(b.end-end)<=pad*2&&
+       Math.min(a.hits,b.hits)>=end*.86)bottom=end;
+    if(!bottom)return null;
+    const fullBottom=strongest>=span*.8;
+    const short=Math.min(a.hits,b.hits),long=Math.max(a.hits,b.hits);
+    if(long<(bottom-4)*.83||short<(bottom-4)*(fullBottom ? .35:known ? .55:.68))return null;
+    if(!fullBottom&&Math.abs(a.end-b.end)>Math.max(2*pad,bottom*.23))return null;
+
+    let dark=0,total=0;
+    for(let y=top+4;y<top+bottom-3;y+=3)for(let x=left+3;x<right-2;x+=3){
+      const k=4*(y*width+x);
+      total++;
+      if(data[k]+data[k+1]+data[k+2]<285)dark++;
+    }
+    if(!total||dark/total<.36)return null;
+    const dot=playerDot(image,left,top,right,top+bottom,s);
+    // The yellow dot may disappear when the shared image is downscaled.
+    if(!known&&!dot&&(s>=.75||panel.quality<.86))return null;
+    const score=panel.quality+dark/total+(dot ? .16:0)+(short+long+strongest)/(bottom*2+span);
+    return {x:left,y:top+2,w:span,h:bottom-3,scale:s,score,partial:true};
+  }
+
   function find(image){
     const {data,width:w,height:h}=image;
     const light=new Uint8Array(w*h), rows=[];
@@ -124,6 +193,7 @@ const MapFinder=(()=>{
     }
     let best=null;
     const headers=new Map();
+    let coveredSide=null;
     function side(x,top,bottom){
       let hits=0,total=0;
       for(let y=top+5;y<=bottom-5;y+=2){
@@ -141,7 +211,8 @@ const MapFinder=(()=>{
       if(Math.abs(a.start-b.start)>12 || Math.abs(a.last-b.last)>12 || dh>a.span*2)continue;
       const left=Math.min(a.start,b.start),right=Math.max(a.last,b.last);
       const s1=side(left,a.y,b.y),s2=side(right,a.y,b.y);
-      if(s1<.57||s2<.57)continue;
+      const interrupted=s1<.57||s2<.57;
+      if(interrupted&&(best||Math.min(s1,s2)<.35||Math.max(s1,s2)<.86))continue;
       let total=0,dark=0,other=0;
       for(let y=a.y+4;y<b.y-3;y+=3)for(let x=left+3;x<right-2;x+=3){
         const k=(y*w+x)*4;
@@ -158,7 +229,22 @@ const MapFinder=(()=>{
       const confidence=panel.quality+(dot ? .16 : 0);
       if(confidence<.68)continue;
       const score=s1+s2+dark/total+confidence+Math.min(.24,other/total);
-      if(!best||score>best.score)best={x:left,y:a.y+2,w:right-left+1,h:dh-3,scale:panel.scale,score};
+      const box={x:left,y:a.y+2,w:right-left+1,h:dh-3,scale:panel.scale,score};
+      if(interrupted){
+        // Both horizontal rails are complete. Only one side may have a gap.
+        if(panel.quality>=.72&&(dot||(panel.scale<.75&&panel.quality>=.86))&&
+           (!coveredSide||score>coveredSide.score))coveredSide={...box,partial:true};
+      }else if(!best||score>best.score)best=box;
+    }
+    if(best||coveredSide)return best||coveredSide;
+    // Keep the ordinary path unchanged and reuse its row mask.
+    const lit=(x,y)=>light[y*w+x];
+    for(let i=0;i<rows.length;i++){
+      const a=rows[i];
+      if(a.y<35||a.y+14>=h)continue;
+      const panel=headers.has(i)?headers.get(i):header(image,a.start,a.y,a.span);
+      const candidate=partialFrame(image,a.start,a.y,a.last,panel,lit);
+      if(candidate&&(!best||candidate.score>best.score))best=candidate;
     }
     return best;
   }
@@ -182,8 +268,11 @@ const MapFinder=(()=>{
       }
       return false;
     }
-    if(!rail(true,x,y-2,w)||!rail(true,x,y+h+1,w)||
-       !rail(false,y,x,h)||!rail(false,y,x+w-1,h))return false;
+    if(!rail(true,x,y-2,w))return false;
+    if(!rail(true,x,y+h+1,w)||!rail(false,y,x,h)||!rail(false,y,x+w-1,h)){
+      const panel=header(image,x,y-2,w);
+      return !!partialFrame(image,x,y-2,x+w-1,panel,light,y+h+1);
+    }
     let dark=0,total=0;
     for(let v=y+3;v<y+h-3;v+=4)for(let u=x+3;u<x+w-3;u+=4){
       const k=4*(v*width+u);
@@ -201,9 +290,19 @@ const MapFinder=(()=>{
     const canvas=document.createElement('canvas');
     canvas.width=cols;canvas.height=rows;
     const ctx=canvas.getContext('2d',{willReadFrequently:true});
-    let anchor=null,nextAt=Infinity;
+    let anchor=null,nextAt=Infinity,pending=null;
+    // Full frames and static image inspection need no temporal confirmation.
+    function confirm(box,frameTime){
+      const previous=pending;
+      pending=null;
+      if(!box?.partial)return box;
+      if(previous&&frameTime!==previous.frameTime&&
+         ['x','y','w','h'].every(k=>Math.abs(box[k]-previous.box[k])<=4))return box;
+      pending={box,frameTime};
+      return null;
+    }
     function reset(){
-      anchor=null;nextAt=Infinity;
+      pending=anchor=null;nextAt=Infinity;
       ctx.clearRect(0,0,cols,rows);
     }
     function title(src,box){
@@ -249,6 +348,7 @@ const MapFinder=(()=>{
       return false;
     }
     function bind(src,box,now){
+      pending=null;
       anchor=title(src,box);
       nextAt=anchor?now+interval:Infinity;
     }
@@ -261,7 +361,7 @@ const MapFinder=(()=>{
       reset();
       return true;
     }
-    return {reset,bind,changed,get nextAt(){return nextAt;}};
+    return {reset,bind,changed,confirm,get confirming(){return !!pending;},get nextAt(){return nextAt;}};
   }
 
   return {find,matches,headerMargin,createTitleWatch};
