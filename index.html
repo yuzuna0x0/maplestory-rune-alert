@@ -4,8 +4,37 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <meta name="theme-color" content="#101018" />
-    <meta name="description" content="yuzurenai에서 메이플스토리 미니맵의 룬을 감지하고, 메이플 옥션의 월드별 구매가를 관세까지 포함해 비교하세요." />
-    <title>찍계는 안된다이~~~</title>
+    <title>메이플스토리 룬 알리미 · 경매장 관세 계산기 | yuzurenai</title>
+    <meta name="description" content="메이플스토리 미니맵에 룬이 나타나면 알림음으로 알려드립니다. 메이플 옥션의 타 월드 관세를 메소로 환산해 내 월드와 실구매가를 비교할 수 있습니다." />
+    <link rel="canonical" href="https://yuzuna0x0.github.io/yuzurenai/" />
+
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="ko_KR" />
+    <meta property="og:site_name" content="yuzurenai" />
+    <meta property="og:url" content="https://yuzuna0x0.github.io/yuzurenai/" />
+    <meta property="og:title" content="메이플스토리 룬 알리미 · 경매장 관세 계산기 | yuzurenai" />
+    <meta property="og:description" content="메이플스토리 미니맵에 룬이 나타나면 알림음으로 알려드립니다. 메이플 옥션의 타 월드 관세를 메소로 환산해 내 월드와 실구매가를 비교할 수 있습니다." />
+    <meta property="og:image" content="https://yuzuna0x0.github.io/yuzurenai/assets/share.png" />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="메이플스토리 룬 알리미와 관세 계산기, 달빛 아래의 두 캐릭터와 푸른 룬" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:image:alt" content="메이플스토리 룬 알리미와 관세 계산기, 달빛 아래의 두 캐릭터와 푸른 룬" />
+
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "WebApplication",
+        "name": "yuzurenai",
+        "url": "https://yuzuna0x0.github.io/yuzurenai/",
+        "inLanguage": "ko-KR",
+        "applicationCategory": "UtilitiesApplication",
+        "image": "https://yuzuna0x0.github.io/yuzurenai/assets/share.png",
+        "description": "메이플스토리 미니맵에 룬이 나타나면 알림음으로 알려드립니다. 메이플 옥션의 타 월드 관세를 메소로 환산해 내 월드와 실구매가를 비교할 수 있습니다.",
+        "featureList": ["메이플스토리 룬 알리미", "룬 타이머", "메이플 옥션 관세 계산기"]
+      }
+    </script>
     <link rel="icon" href="./assets/guide-face.svg" type="image/svg+xml" sizes="any" />
     <link rel="stylesheet" href="./common/ui.css" />
     <link rel="stylesheet" href="./rune/luna.css" />
@@ -15,7 +44,7 @@
   <body class="luna">
     <header class="bar">
       <div class="container bar-inner">
-        <h1>
+        <h1 aria-label="메이플스토리 룬 알리미와 경매장 관세 계산기">
           <span class="tool-tabs" role="tablist" aria-label="메이플스토리 도구">
             <button type="button" id="runeTab" data-tool="rune" data-help="help" role="tab" aria-selected="true" aria-controls="runePanel"
                     title="찍계는 안된다이~~~ · 룬 알리미">
@@ -88,7 +117,7 @@
             <span id="statusText" role="status">감지 대기 중</span>
           </button>
           <div id="subText"></div>
-          <p id="statusHint"></p>
+          <p id="statusHint">메이플스토리 창을 공유하면 룬이 나타날 때 알려드려요.</p>
           <div id="shareState" role="status" hidden><b></b></div>
           <div class="actions">
             <button id="startBtn" class="primary">
