@@ -1,10 +1,107 @@
-// Independent frame finder. Match long neutral rails enclosing darker map pixels.
-// Coordinates are always relative to the supplied image (not CSS pixels).
+// Minimap frame and header detector. Coordinates are in the supplied image.
 const MapFinder=(()=>{
   'use strict';
-  function find({data,width:w,height:h}){
+
+  // A standard header is ~96 px tall at 1x. Use the map width only as an
+  // upper bound: wide maps and moved windows need not be at the screen edge.
+  const maxScale=width=>Math.min(4,(width+12)/205);
+  const headerMargin=width=>Math.ceil(100*maxScale(width))+6;
+
+  // Measure the muted panel background and light strokes of buttons/text.
+  // No assets, OCR, map names or screen coordinates are required.
+  function header(image,left,top,width){
+    const {data,width:stride}=image;
+    const ceiling=Math.min(maxScale(width),top/87);
+    let best=null;
+    function band(x1,y1,x2,y2,step){
+      const right=Math.min(stride,Math.ceil(x2)),bottom=Math.ceil(y2);
+      let dark=0,ink=0,n=0;
+      for(let y=Math.max(0,Math.floor(y1));y<bottom;y+=step){
+        for(let x=Math.max(0,Math.floor(x1));x<right;x+=step){
+          const k=(y*stride+x)*4,r=data[k],g=data[k+1],b=data[k+2];
+          n++;
+          if(data[k+3]<168)continue;
+          if(Math.max(r,g,b)-Math.min(r,g,b)>66)continue;
+          if(g<114)dark++;
+          else if(g>=136)ink++;
+        }
+      }
+      return {dark:dark/(n||1),ink:ink/(n||1)};
+    }
+    for(let s=.40;s<=ceiling;s*=1.05){
+      const step=Math.max(1,Math.floor(s));
+      const sample=(x,y,w,h)=>band(left+x*s,top+y*s,left+(x+w)*s,top+(y+h)*s,step);
+      const length=Math.min(146,width/s-66);
+      const gap=sample(57,-35,length,6);
+      if(gap.dark<.72||gap.ink>.09)continue;
+      const upper=sample(57,-54,length,18),lower=sample(57,-28,length,18);
+      const text=b=>b.dark>.45&&b.ink>=.022&&b.ink<.50;
+      const lines=Number(text(upper))+Number(text(lower));
+      if(!lines)continue;
+
+      // The toolbar flanks the header. Test both ends at the same scale.
+      const button=x=>{
+        const a=sample(x-9,-84,18,16);
+        return a.dark>.40&&a.ink>.025&&a.ink<.50;
+      };
+      const right=width/s-11;
+      const buttons=Number(button(10))+Number(button(right))+
+        Number(button(right-30))+Number(button(right-60));
+      if(buttons<2)continue;
+      const icon=sample(1,-12,46,9);
+      const iconEdge=icon.ink>.09;
+      const quality=buttons*.12+lines*.18+(iconEdge ? .12 : 0)+gap.dark*.04;
+      if(!best||quality>best.quality)best={quality,scale:s};
+    }
+    return best;
+  }
+
+  // A player dot has a small, approximately round yellow core and a dark
+  // outline. A single warm pixel on a sign or a gold frame is insufficient.
+  function playerDot(image,left,top,right,bottom,scale){
+    const {data,width}=image;
+    const yellow=k=>data[k]>=170&&data[k+1]>=148&&data[k+2]<120&&
+      data[k+1]-data[k+2]>82&&Math.abs(data[k]-data[k+1])<50;
+    const min=Math.max(2,Math.round(4*scale)),max=Math.ceil(11*scale);
+    for(let y=top+2;y<bottom-1;y++){
+      for(let x=left+1;x<right;x++){
+        if(!yellow((y*width+x)*4))continue;
+        const start=x;
+        while(x<right&&yellow((y*width+x)*4))x++;
+        const w=x-start;
+        if(w<min||w>max)continue;
+        const cx=start+(w>>1);
+        let a=y,b=y;
+        while(a>top&&yellow(((a-1)*width+cx)*4))a--;
+        while(b<bottom&&yellow(((b+1)*width+cx)*4))b++;
+        const h=b-a+1;
+        if(h<min||h>max||Math.min(w,h)<Math.max(w,h)*.7)continue;
+        const cy=(a+b)>>1;
+        if(Math.abs(cy-y)>1)continue;
+        let rim=0,corners=0;
+        for(const dx of [-1,1])for(const dy of [-1,1]){
+          const corner=((dy<0?a:b)*width+(dx<0?start:x-1))*4;
+          if(yellow(corner))corners++;
+        }
+        if(corners>2)continue;
+        for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){
+          for(let d=Math.floor((dx?w:h)/2);d<=Math.ceil(7*scale);d++){
+            const u=cx+dx*d,v=cy+dy*d;
+            if(u<left||u>right||v<top||v>bottom)break;
+            const k=(v*width+u)*4;
+            if(data[k]+data[k+1]+data[k+2]<295){rim++;break;}
+          }
+        }
+        if(rim>=3)return true;
+      }
+    }
+    return false;
+  }
+
+  function find(image){
+    const {data,width:w,height:h}=image;
     const light=new Uint8Array(w*h), rows=[];
-    const maxW=Math.min(1250,Math.round(w*(w<760?.99:.64)));
+    const maxW=Math.min(1250,Math.round(w*(w<760 ? .99 : .64)));
     for(let y=0;y<h;y++){
       let start=-1,last=-1,hits=0;
       for(let x=0;x<=w;x++){
@@ -18,7 +115,7 @@ const MapFinder=(()=>{
         }
         if(start<0 || (x<w && x-last<=3))continue;
         const span=last-start+1;
-        if(span>=66 && span<=maxW && hits>span*.84){
+        if(span>=82 && span<=maxW && hits>span*.84){
           rows.push({start,last,y,span});
           if(rows.length>3000)return null;
         }
@@ -26,6 +123,7 @@ const MapFinder=(()=>{
       }
     }
     let best=null;
+    const headers=new Map();
     function side(x,top,bottom){
       let hits=0,total=0;
       for(let y=top+5;y<=bottom-5;y+=2){
@@ -38,7 +136,7 @@ const MapFinder=(()=>{
     }
     for(let i=0;i<rows.length;i++)for(let j=i+1;j<rows.length;j++){
       const a=rows[i],b=rows[j],dh=b.y-a.y;
-      if(dh<30)continue;
+      if(dh<12)continue;
       if(dh>Math.min(750,h*.94))break;
       if(Math.abs(a.start-b.start)>12 || Math.abs(a.last-b.last)>12 || dh>a.span*2)continue;
       const left=Math.min(a.start,b.start),right=Math.max(a.last,b.last);
@@ -52,22 +150,22 @@ const MapFinder=(()=>{
         else if(Math.max(data[k],data[k+1],data[k+2])-Math.min(data[k],data[k+1],data[k+2])>58)other++;
       }
       if(dark<total*.36)continue;
-      // Search for one small warm player marker. Its absence is allowed near the top left.
-      let dot=false;
-      for(let y=a.y+3;y<b.y-2&&!dot;y++)for(let x=left+3;x<right-2;x++){
-        const k=(y*w+x)*4;
-        if(data[k]>180 && data[k+1]>143 && data[k+2]<125 && data[k+4]>163 && data[k+w*4+1]>124){dot=true;break;}
-      }
-      const near=left<w*.26 && a.y<h*.45;
-      if(!dot&&!near)continue;
-      const score=s1+s2+dark/total+(near?.55:0)+(dot?1.4:0)+Math.min(.24,other/total);
+      // Reuse the header test for the adjacent rows of a thick lower rail.
+      if(!headers.has(i))headers.set(i,header(image,a.start,a.y,a.span));
+      const panel=headers.get(i);
+      if(!panel||dh<22*panel.scale)continue;
+      const dot=playerDot(image,left,a.y,right,b.y,panel.scale);
+      const confidence=panel.quality+(dot ? .16 : 0);
+      if(confidence<.68)continue;
+      const score=s1+s2+dark/total+confidence+Math.min(.24,other/total);
       if(!best||score>best.score)best={x:left,y:a.y+2,w:right-left+1,h:dh-3,score};
     }
     return best;
   }
   // Check the four rails around an already located map. A pointer can hide
   // a short part of a rail without splitting it into two separate candidates.
-  function matches({data,width,height},{x,y,w,h},pad){
+  function matches(image,{x,y,w,h},pad){
+    const {data,width,height}=image;
     const light=(u,v)=>{
       if(u<0||v<0||u>=width||v>=height)return false;
       const k=4*(v*width+u),g=data[k+1];
@@ -80,7 +178,7 @@ const MapFinder=(()=>{
           total++;
           if(horizontal?light(i,at+d):light(at+d,i))hits++;
         }
-        if(total>0&&hits>=total*(horizontal?.70:.57))return true;
+        if(total>0&&hits>=total*(horizontal ? .70 : .57))return true;
       }
       return false;
     }
@@ -92,8 +190,10 @@ const MapFinder=(()=>{
       if(data[k]+data[k+1]+data[k+2]<285)dark++;
       total++;
     }
-    return total>0&&dark>=total*.30;
+    if(!total||dark<total*.30)return false;
+    const panel=header(image,x,y-2,w);
+    return !!panel&&panel.quality>=.49;
   }
-  return {find,matches};
+  return {find,matches,headerMargin};
 })();
 if(typeof module!=='undefined')module.exports=MapFinder;

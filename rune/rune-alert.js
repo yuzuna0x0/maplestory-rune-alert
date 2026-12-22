@@ -127,7 +127,8 @@ function findMap(src, width, height) {
   if (mapBox) {
     const { x, y, w, h } = mapBox;
     const pad = Math.ceil(6 / scale);
-    const left = Math.max(0, x - pad - 3), top = Math.max(0, y - pad - 3);
+    // Include the header only in the periodic position check.
+    const left = Math.max(0, x - pad - 3), top = Math.max(0, y - MapFinder.headerMargin(w));
     const right = Math.min(width, x + w + pad + 3), bottom = Math.min(height, y + h + pad + 3);
     const nearby = readMapPixels(src, left, top, right - left, bottom - top);
     if (MapFinder.matches(nearby, { x: x - left, y: y - top, w, h }, pad)) return mapBox;
