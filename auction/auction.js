@@ -39,7 +39,7 @@
   }
 
   function marketStatus(rate) {
-    const quote = rate ? '10메포 ≈ '+fraction(10n*scale,rate)+'메소' : '시세는 0보다 크게 소수 둘째 자리까지 입력하세요.';
+    const quote = rate ? '10메포 ≈ '+fmt(rounded(10n*scale,rate))+'메소' : '시세는 0보다 크게 소수 둘째 자리까지 입력하세요.';
     note('quote',quote,!rate);
     flag('rate',!rate);
     el('typeHint').hidden = !rate;
