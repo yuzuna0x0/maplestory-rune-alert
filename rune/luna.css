@@ -529,14 +529,35 @@ button.privacy {
   text-decoration: underline dotted;
   text-underline-offset: 3px;
 }
+#privacyInfo {
+  width: min(580px, calc(100% - 32px));
+  padding: 0 clamp(16px, 4vw, 27px) 24px;
+}
+#privacyInfo .panel-head {
+  position: sticky;
+  top: 0;
+  padding: 18px 0 12px;
+  margin-bottom: 4px;
+  background: var(--panel);
+}
+#privacyTitle {
+  font-size: clamp(17px, 4.5vw, 20px);
+  text-wrap: balance;
+}
 #privacyInfo p {
   font-size: 14px;
-  line-height: 1.65;
-  word-break: keep-all;
+  line-height: 1.7;
+  color: var(--muted);
 }
 #privacyInfo p + p {
-  margin-top: 12px;
-  color: var(--muted);
+  margin-top: 14px;
+}
+#privacyInfo strong {
+  color: var(--text);
+}
+#privacyInfo a {
+  color: var(--accent);
+  text-underline-offset: 3px;
 }
 .privacy .ico {
   width: 16px;
