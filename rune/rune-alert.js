@@ -80,6 +80,106 @@ const mapCtx = mapCanvas.getContext("2d", { willReadFrequently: true });
 let mapBox = null;
 let mapWidth = 0, mapHeight = 0, mapCheckAt = 0, mapTimer = null;
 let mapLostAt = null;
+const mapWatch = MapFinder.createTitleWatch();
+
+// AI and pixel detection share the original preview, timer and alert lifecycle.
+let aiMode = true;
+let aiReady = false;
+let aiResult = null;
+let aiHits = 0;
+let aiAnchor = null;
+let lastFrameTime = null;
+const modeIntervals = { ai: 250, color: 1000 };
+const aiHint = document.getElementById("aiHint");
+const aiHitsInput = byId("aiHitsInput");
+const aiScoreInput = byId("aiScoreInput");
+let aiMinScore = Number(aiScoreInput.defaultValue);
+
+function resetAiHits() {
+  aiAnchor = null;
+  aiHits = 0;
+  lastFrameTime = null;
+}
+
+function displayMode() {
+  const mode = aiMode ? "ai" : "color";
+  byId("panel0").dataset.mode = mode;
+  byId("aiMode").setAttribute("aria-pressed", String(aiMode));
+  byId("colorMode").setAttribute("aria-pressed", String(!aiMode));
+  for (const el of document.querySelectorAll("#panel0 [data-ai]")) el.hidden = !aiMode;
+  for (const el of document.querySelectorAll("#panel0 [data-pixel]")) el.hidden = aiMode;
+  eyedropBtn.hidden = aiMode;
+  byId("colorHint").hidden = aiMode;
+  aiHint.hidden = !aiMode;
+  byId("highlightLabel").textContent = aiMode ? "룬 위치 표시" : "감지 픽셀 표시";
+  byId("metricLabel").textContent = aiMode ? "룬 일치도" : "일치";
+  previewCanvas.classList.toggle("ai", aiMode);
+  previewCanvas.setAttribute("aria-label", aiMode ? "룬 감지 영역 미리보기" : "선택한 영역에서 감지할 색상 선택");
+  intervalInput.value = modeIntervals[mode];
+  for (const button of document.querySelectorAll('[data-input="intervalInput"]')) {
+    button.dataset.step = Math.sign(Number(button.dataset.step)) * (aiMode ? 50 : 100);
+  }
+}
+
+function selectDetector(useAi) {
+  if (aiMode === useAi || (useAi && !aiReady)) return;
+  setEyedropper(false);
+  aiMode = useAi;
+  displayMode();
+  clearRegionResult();
+  restartTimer();
+  if (!byId("aiMode").disabled) saveSettings();
+  scanFrame();
+}
+
+function formatModelVersion(version) {
+  const digits = String(version).padStart(3, "0");
+  return "v" + digits.slice(0, -2) + "." + digits.slice(-2);
+}
+
+async function prepareDetector() {
+  try {
+    await RuneNet.prepare();
+    byId("modelVersion").textContent = formatModelVersion(RuneModel.version);
+    aiReady = true;
+  } catch (err) {
+    console.warn("AI 모델 로드 실패", err);
+    byId("modelError").hidden = false;
+    byId("aiMode").disabled = true;
+    selectDetector(false);
+    return;
+  }
+  if (aiMode && stream) scanFrame();
+}
+
+function evaluateRune(frame) {
+  const threshold = aiMinScore / 100;
+  aiResult = RuneNet.inspect(frame, threshold);
+  const { box, accepted } = aiResult;
+  // Show whole points without rounding a below-threshold score up to the cutoff.
+  liveCountInfo.textContent = box ? Math.floor(box.score * 100) + "점" : "—";
+  liveCountInfo.classList.toggle("accepted", accepted);
+  if (!accepted) {
+    aiHits = 0;
+    aiHint.textContent = !box ? "후보 없음" : box.score < threshold ? "기준 미만" : "다른 표식";
+  }
+}
+
+function inspectRune(frame) {
+  evaluateRune(frame);
+  const { box, accepted } = aiResult;
+  if (!accepted) return false;
+  if (aiAnchor && Math.hypot(box.x - aiAnchor.x, box.y - aiAnchor.y) > Math.max(6, box.size)) {
+    aiHits = 0;
+    if (prevFound) clearDetection();
+  }
+  aiAnchor = box;
+  const required = readNumber(aiHitsInput);
+  aiHits = Math.min(required, aiHits + 1);
+  aiHint.textContent = (aiHits === required ? "룬 확인 " : "연속 감지 ") + aiHits + " / " + required + "회";
+  return aiHits === required;
+}
+
 
 function syncRegionMode() {
   const auto = Boolean(stream && useDefaultRegion);
@@ -96,6 +196,7 @@ function positionRegion() {
 }
 
 function clearMapTracking() {
+  mapWatch.reset();
   clearTimeout(mapTimer);
   mapTimer = mapLostAt = mapBox = null;
   mapWidth = mapHeight = mapCheckAt = 0;
@@ -104,7 +205,10 @@ function clearMapTracking() {
 
 function clearRegionResult() {
   clearPreview();
-  liveCountInfo.textContent = "0 px";
+  clearDetection();
+}
+
+function clearDetection() {
   // Losing a map or changing regions is not evidence that a rune was used.
   if (playbackSource === "rune") stopPlayback();
   currentFound = prevFound = false;
@@ -138,28 +242,49 @@ function findMap(src, width, height) {
   const b = MapFinder.find(reduced);
   if (!b) return null;
   const x = Math.round(b.x / scale), y = Math.round(b.y / scale);
-  return { x, y, w: Math.min(width - x, Math.round(b.w / scale)),
+  return { x, y, scale: b.scale / scale, w: Math.min(width - x, Math.round(b.w / scale)),
     h: Math.min(height - y, Math.round(b.h / scale)) };
 }
 
 // Keep map searches independent of the user's pixel scan interval. The scan
 // worker also checks the deadline when background timers are throttled.
 function refreshMap(src, width, height) {
+  const ready = updateMap(src, width, height);
+  if (mapTimer === null) {
+    const deadline = mapBox ? Math.min(mapCheckAt, mapWatch.nextAt) : mapCheckAt;
+    mapTimer = setTimeout(checkMapPosition, Math.max(1, Math.ceil(deadline - performance.now())));
+  }
+  return ready;
+}
+
+function updateMap(src, width, height) {
   const now = performance.now();
   if (width !== mapWidth || height !== mapHeight) {
+    if (mapBox) clearRegionResult();
     clearMapTracking();
     mapWidth = width;
     mapHeight = height;
   }
+  if (mapWatch.changed(src, mapBox, now)) {
+    // Bypass the old rectangle even when its rails still fit the new map.
+    mapBox = normRegion = null;
+    mapLostAt = null;
+    mapCheckAt = 0;
+    selBox.style.display = "none";
+    clearRegionResult();
+  }
   if (now < mapCheckAt) return mapLostAt === null && !!mapBox;
   const box = findMap(src, width, height);
-  const delay = box ? 5000 : 750;
-  mapCheckAt = now + delay;
-  clearTimeout(mapTimer);
-  mapTimer = setTimeout(checkMapPosition, delay);
+  mapCheckAt = now + (box ? 5000 : 750);
   if (!box) {
     mapLostAt ??= now;
     if (mapBox && now - mapLostAt < 1750) {
+      resetAiHits();
+      if (aiMode) {
+        aiHint.textContent = "감지 일시 정지";
+        liveCountInfo.textContent = "—";
+        liveCountInfo.classList.remove("accepted");
+      }
       regionInfo.textContent = "미니맵 재확인 중 · 감지 일시 정지";
       return false;
     }
@@ -170,6 +295,10 @@ function refreshMap(src, width, height) {
     return false;
   }
   mapLostAt = null;
+  if (box !== mapBox) {
+    if (mapBox && ["x", "y", "w", "h"].some(k => Math.abs(box[k] - mapBox[k]) > 8)) clearRegionResult();
+    mapWatch.bind(src, box, now);
+  }
   mapBox = box;
   normRegion = { x: box.x / width, y: box.y / height, w: box.w / width, h: box.h / height };
   regionInfo.textContent = box.w + " × " + box.h + " px";
@@ -178,11 +307,12 @@ function refreshMap(src, width, height) {
 }
 
 function checkMapPosition() {
+  mapTimer = null;
   if (!stream || !useDefaultRegion) return;
   const w = latestFrame ? latestFrame.displayWidth : video.videoWidth;
   const h = latestFrame ? latestFrame.displayHeight : video.videoHeight;
-  if (dragging || !w || !h || (!latestFrame && video.readyState < 2) || performance.now() < mapCheckAt) {
-    mapTimer = setTimeout(checkMapPosition, Math.max(100, mapCheckAt - performance.now()));
+  if (dragging || !w || !h || (!latestFrame && video.readyState < 2)) {
+    mapTimer = setTimeout(checkMapPosition, 250);
     return;
   }
   const old = mapBox;
@@ -277,7 +407,7 @@ function syncStatusDisplay() {
   document.body.classList.toggle("pending", Boolean(pendingShare));
   const detail = document.getElementById("statusHint");
   detail.textContent = currentFound
-    ? "선택한 영역에서 룬 색상을 찾았어요."
+    ? "선택한 영역에서 룬을 찾았어요."
     : stream
       ? "미니맵 위치를 직접 지정하려면 공유 화면을 드래그하세요."
       : pendingShare
@@ -620,10 +750,7 @@ function stopTimer() {
 function restartTimer() {
   stopTimer();
   const ms = getCurrentIntervalMs();
-  if (!stream) {
-    liveCountInfo.textContent = 0 + " px";
-    return;
-  }
+  if (!stream) return;
   const w = getTickWorker();
   if (w) {
     w.postMessage({ cmd: "start", ms });
@@ -759,7 +886,6 @@ function stopSharing() {
   missCount = 0;
   lastAlertAt = null;
   foundSinceTs = null;
-  liveCountInfo.textContent = 0 + " px";
   stopBlinkLoop();
 }
 
@@ -776,7 +902,10 @@ eyedropBtn.addEventListener("click", () => {
   setEyedropper(!eyedropMode);
 });
 
-intervalInput.addEventListener("input", restartTimer);
+intervalInput.addEventListener("input", () => {
+  modeIntervals[aiMode ? "ai" : "color"] = readNumber(intervalInput);
+  restartTimer();
+});
 fontRange.addEventListener("input", syncStatusDisplay);
 
 // 미리보기 크기는 CSS로만 제한하고 공유 영상은 원본 해상도를 우선한다.
@@ -918,6 +1047,7 @@ video.addEventListener("click", (e) => {
 
 // 미리보기를 클릭하면 그 픽셀의 색을 목표 색깔로 지정
 previewCanvas.addEventListener("click", (e) => {
+  if (aiMode) return;
   const cw = previewCanvas.width,
     ch = previewCanvas.height;
   const rect = previewCanvas.getBoundingClientRect();
@@ -941,11 +1071,15 @@ function choosePixel(r, g, b) {
 }
 
 function clearPreview() {
-  previewFrame = null;
+  resetAiHits();
+  aiResult = previewFrame = null;
+  aiHint.textContent = "후보 대기 중";
+  liveCountInfo.textContent = aiMode ? "—" : "0 px";
+  liveCountInfo.classList.remove("accepted");
   previewCtx.clearRect(0, 0, previewCanvas.width, previewCanvas.height);
 }
 
-// 공유 화면과 튜토리얼은 같은 픽셀 판정만 사용하고, 색상과 표시용 버퍼는 따로 관리한다.
+// 색상 모드와 연습 화면의 픽셀 판정.
 function countRunePixels(data, rgb, tol, highlighted) {
   let matched = 0;
   for (let i = 0; i < data.length; i += 4) {
@@ -968,11 +1102,22 @@ function countRunePixels(data, rgb, tol, highlighted) {
 function renderPreview() {
   if (!previewFrame) return 0;
   const { data, width, height } = previewFrame;
+  if (previewCanvas.width !== width) previewCanvas.width = width;
+  if (previewCanvas.height !== height) previewCanvas.height = height;
+  if (aiMode) {
+    previewCtx.putImageData(previewFrame, 0, 0);
+    if (highlightPixels.checked && aiResult?.accepted) {
+      const { x, y, size } = aiResult.box;
+      const r = Math.max(9, Math.round(size * 1.15));
+      previewCtx.strokeStyle = "#75ffda";
+      previewCtx.lineWidth = Math.max(1, width / 320);
+      previewCtx.strokeRect(x - r, y - r, r * 2, r * 2);
+    }
+    return;
+  }
   const tol = readNumber(document.getElementById("tolInput"));
   const highlighted = highlightPixels.checked ? new ImageData(new Uint8ClampedArray(data), width, height) : null;
   const matched = countRunePixels(data, targetRgb, tol, highlighted?.data);
-  if (previewCanvas.width !== width) previewCanvas.width = width;
-  if (previewCanvas.height !== height) previewCanvas.height = height;
   previewCtx.putImageData(highlighted || previewFrame, 0, 0);
   return matched;
 }
@@ -1061,6 +1206,13 @@ function scanFrame() {
   checkCaptureSize?.(srcW, srcH);
   if (useDefaultRegion && !refreshMap(src, srcW, srcH)) return;
   if (!normRegion) return;
+  if (aiMode) {
+    if (!aiReady) return;
+    // A timer tick and a map refresh can refer to the very same frame.
+    const time = latestFrame ? latestFrame.timestamp : video.currentTime * 1e6;
+    if (time != null && time === lastFrameTime) return;
+    lastFrameTime = time;
+  }
 
   const sx = mapBox?.x ?? Math.max(0, Math.floor(normRegion.x * srcW));
   const sy = mapBox?.y ?? Math.max(0, Math.floor(normRegion.y * srcH));
@@ -1073,21 +1225,25 @@ function scanFrame() {
   scanCtx.drawImage(src, sx, sy, sw, sh, 0, 0, sw, sh);
 
   previewFrame = scanCtx.getImageData(0, 0, sw, sh);
-  const matched = renderPreview();
-  const minPx = readNumber(document.getElementById("minPxInput"));
-
-  liveCountInfo.textContent = matched + " px";
-
-  const rawFound = matched >= minPx;
+  let rawFound;
+  if (aiMode) {
+    rawFound = inspectRune(previewFrame);
+    renderPreview();
+  } else {
+    const matched = renderPreview();
+    liveCountInfo.textContent = matched + " px";
+    rawFound = matched >= readNumber(byId("minPxInput"));
+  }
   const now = performance.now();
 
-  // 한두 프레임 감지가 끊겨도 바로 "없음"으로 바꾸지 않음
-  if (rawFound) {
+  // AI 모드는 실험실과 동일하게 9회 연속 누락까지 짧은 가림을 허용한다.
+  if (aiMode ? aiResult.accepted : rawFound) {
     missCount = 0;
   } else if (prevFound) {
     missCount++;
   }
-  const found = rawFound || (prevFound && missCount < MISS_TOLERANCE);
+  if (aiMode && missCount >= 9) aiAnchor = null;
+  const found = rawFound || (prevFound && missCount < (aiMode ? 9 : MISS_TOLERANCE));
   currentFound = found;
 
   if (found) {
@@ -1125,9 +1281,9 @@ const DEFAULTS = { color: [212, 109, 240] };
 // v1.4와 같은 키와 필드 이름을 유지해 기존 영역과 알림 설정을 그대로 읽는다.
 const SETTINGS_KEY = "runeScannerSettings.v1";
 const NUMBER_FIELDS = {
+  aiRequiredHits: "aiHitsInput",
   tol: "tolInput",
   minPx: "minPxInput",
-  interval: "intervalInput",
   font: "fontRange",
   repeat: "repeatInput",
   volume: "volumeRange",
@@ -1159,6 +1315,10 @@ function saveSettings() {
   // 자동 인식은 공유할 때마다 다시 찾고, 드래그한 영역만 비율로 저장한다.
   const data = {
     color: targetRgb.slice(),
+    detector: aiMode ? "ai" : "color",
+    interval: modeIntervals.color,
+    aiInterval: modeIntervals.ai,
+    aiMinScore,
     region: useDefaultRegion ? null : normRegion,
     highlight: highlightPixels.checked,
   };
@@ -1173,6 +1333,12 @@ function saveSettings() {
 }
 
 function applySettings(src) {
+  modeIntervals.color = readNumber(intervalInput, src.interval ?? 1000);
+  modeIntervals.ai = readNumber(intervalInput, src.aiInterval ?? 250);
+  aiMinScore = readNumber(aiScoreInput, src.aiMinScore ?? null);
+  aiScoreInput.value = aiMinScore;
+  aiMode = src.detector !== "color" && !byId("aiMode").disabled;
+  displayMode();
   for (const [key, id] of Object.entries(NUMBER_FIELDS)) {
     const input = document.getElementById(id);
     input.value = readNumber(input, src[key] ?? null);
@@ -1234,7 +1400,34 @@ document.getElementById("cycleClearBtn").addEventListener("click", () => {
 });
 setInterval(updateSubText, 500);
 
+// Commit after editing so typing "90" never briefly lowers the cutoff to 9.
+aiScoreInput.addEventListener("keydown", (event) => {
+  if (event.key === "Enter") aiScoreInput.blur();
+});
+aiScoreInput.addEventListener("change", () => {
+  const value = readNumber(aiScoreInput);
+  aiScoreInput.value = value;
+  if (value === aiMinScore) return;
+  aiMinScore = value;
+  saveSettings();
+  if (!aiMode || !aiReady || !previewFrame || mapLostAt !== null) return;
+
+  // Recheck the preview without counting a stale frame or starting a countdown.
+  evaluateRune(previewFrame);
+  if (!aiResult.accepted && prevFound) clearDetection();
+  if (!prevFound) {
+    aiHits = 0;
+    aiAnchor = null;
+    if (aiResult.accepted) aiHint.textContent = "다음 감지 대기 중";
+  }
+  renderPreview();
+});
+
+byId("aiMode").addEventListener("click", () => selectDetector(true));
+byId("colorMode").addEventListener("click", () => selectDetector(false));
 loadSettings();
+clearPreview();
+prepareDetector();
 syncRegionMode();
 restartTimer();
 Object.values(NUMBER_FIELDS).forEach((id) => {

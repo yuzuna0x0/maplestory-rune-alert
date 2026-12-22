@@ -158,7 +158,7 @@ const MapFinder=(()=>{
       const confidence=panel.quality+(dot ? .16 : 0);
       if(confidence<.68)continue;
       const score=s1+s2+dark/total+confidence+Math.min(.24,other/total);
-      if(!best||score>best.score)best={x:left,y:a.y+2,w:right-left+1,h:dh-3,score};
+      if(!best||score>best.score)best={x:left,y:a.y+2,w:right-left+1,h:dh-3,scale:panel.scale,score};
     }
     return best;
   }
@@ -194,6 +194,76 @@ const MapFinder=(()=>{
     const panel=header(image,x,y-2,w);
     return !!panel&&panel.quality>=.49;
   }
-  return {find,matches,headerMargin};
+  // This canvas is separate from the preview and never sent to the archive.
+  // Sample only the two title lines, independently of the rune scan rate.
+  function createTitleWatch(){
+    const interval=2500,cols=112,rows=36;
+    const canvas=document.createElement('canvas');
+    canvas.width=cols;canvas.height=rows;
+    const ctx=canvas.getContext('2d',{willReadFrequently:true});
+    let anchor=null,nextAt=Infinity;
+    function reset(){
+      anchor=null;nextAt=Infinity;
+      ctx.clearRect(0,0,cols,rows);
+    }
+    function title(src,box){
+      const s=box.scale;
+      if(!s)return null;
+      // Exclude the thumbnail, the toolbar and the moving markers in the map.
+      const x=box.x+56*s,top=Math.max(0,box.y-62*s);
+      const w=box.w-60*s,h=box.y-4*s-top;
+      if(w<10||h<8)return null;
+      ctx.imageSmoothingEnabled=true;
+      ctx.drawImage(src,x,top,w,h,0,0,cols,rows);
+      const pixels=ctx.getImageData(0,0,cols,rows).data;
+      const strokes=new Uint8Array(cols*rows);
+      for(let i=0,k=0;i<strokes.length;i++,k+=4){
+        const r=pixels[k],g=pixels[k+1],b=pixels[k+2];
+        // Retain light neutral lettering; ignore small shifts in panel tint.
+        if(Math.max(r,g,b)-Math.min(r,g,b)<75)
+          strokes[i]=Math.max(0,Math.min(100,g-100));
+      }
+      return strokes;
+    }
+    function different(a,b){
+      // Compare each line independently so a new map in the same region counts.
+      const half=cols*rows/2;
+      for(let start=0;start<a.length;start+=half){
+        let ink=0,lost=0,added=0,left=cols,right=0;
+        for(let i=start;i<start+half;i++){
+          ink+=a[i];
+          const diff=b[i]-a[i];
+          if(Math.abs(diff)<=28)continue;
+          if(diff>0)added+=diff;
+          else lost-=diff;
+          left=Math.min(left,i%cols);
+          right=Math.max(right,i%cols);
+        }
+        if(ink<850)continue;
+        // A cursor over the blank part adds strokes without replacing the name.
+        if(lost>ink*.58 || (lost>ink*.12&&added>ink*.08&&lost+added>ink*.32))return true;
+        // An adjacent map can differ by just one digit at the end of a long name.
+        if(right-left<=14&&Math.min(lost,added)>300&&lost+added>900&&
+           Math.max(lost,added)<4*Math.min(lost,added))return true;
+      }
+      return false;
+    }
+    function bind(src,box,now){
+      anchor=title(src,box);
+      nextAt=anchor?now+interval:Infinity;
+    }
+    function changed(src,box,now){
+      // A 250 ms video tick can arrive a few ms early. Keep the 2.5 s cadence.
+      if(!box||!anchor||now+12<nextAt)return false;
+      nextAt=(now-nextAt<50?nextAt:now)+interval;
+      const current=title(src,box);
+      if(!current||!different(anchor,current))return false;
+      reset();
+      return true;
+    }
+    return {reset,bind,changed,get nextAt(){return nextAt;}};
+  }
+
+  return {find,matches,headerMargin,createTitleWatch};
 })();
 if(typeof module!=='undefined')module.exports=MapFinder;

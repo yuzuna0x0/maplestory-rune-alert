@@ -171,7 +171,7 @@
               >
                 <polygon points="6 3 20 12 6 21 6 3" />
               </svg>
-              <span>튜토리얼</span>
+              <span>색상 튜토리얼</span>
             </button>
           </div>
         </div>
@@ -248,7 +248,9 @@
                 </svg>
                 감지 영역
               </h2>
-              <span class="matches">일치 <b id="liveCountInfo">0 px</b></span>
+              <span class="matches">
+                <span id="metricLabel">일치</span> <b id="liveCountInfo">0 px</b>
+              </span>
             </div>
             <div id="previewBox">
               <div class="empty">
@@ -281,9 +283,10 @@
             <div class="preview-bottom">
               <label class="switch">
                 <input id="highlightPixels" type="checkbox" checked />
-                감지 픽셀 표시
+                <span id="highlightLabel">감지 픽셀 표시</span>
               </label>
-              <span class="preview-hint">
+              <span class="preview-hint" id="aiHint" hidden></span>
+              <span class="preview-hint" id="colorHint">
                 <svg
                   class="ico i-pipette"
                   aria-hidden="true"
@@ -365,6 +368,52 @@
           </div>
           <div class="settings" id="panel0">
             <div class="field">
+              <span id="modeLabel">감지 방식</span>
+              <div class="detector-choice" role="group" aria-labelledby="modeLabel">
+                <button id="aiMode" type="button" aria-pressed="true">AI <b id="modelVersion"></b></button>
+                <button id="colorMode" type="button" aria-pressed="false">색상</button>
+              </div>
+            </div>
+            <p id="modelError" role="status" hidden>AI 모델을 열 수 없어 색상 감지를 사용합니다.</p>
+            <div class="field" data-ai>
+              <label for="aiScoreInput">룬 일치도 기준</label>
+              <div class="stepper">
+                <button type="button" aria-label="룬 일치도 기준 낮추기" data-input="aiScoreInput" data-step="-1">
+                  <svg class="ico i-minus" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round">
+                    <path d="M5 12h14" />
+                  </svg>
+                </button>
+                <div class="fieldval">
+                  <input id="aiScoreInput" type="number" min="1" max="99" step="1" value="80" inputmode="numeric" aria-label="룬 일치도 기준 점수" />
+                  <span>점 이상</span>
+                </div>
+                <button type="button" aria-label="룬 일치도 기준 높이기" data-input="aiScoreInput" data-step="1">
+                  <svg class="ico i-plus" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round">
+                    <path d="M5 12h14M12 5v14" />
+                  </svg>
+                </button>
+              </div>
+            </div>
+            <div class="field" data-ai>
+              <label for="aiHitsInput">알림 조건</label>
+              <div class="stepper">
+                <button type="button" aria-label="연속 감지 횟수 줄이기" data-input="aiHitsInput" data-step="-1">
+                  <svg class="ico i-minus" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round">
+                    <path d="M5 12h14" />
+                  </svg>
+                </button>
+                <div class="fieldval">
+                  <input id="aiHitsInput" type="number" min="1" max="10" step="1" value="3" inputmode="numeric" aria-label="알림에 필요한 연속 감지 횟수" />
+                  <span>회 연속</span>
+                </div>
+                <button type="button" aria-label="연속 감지 횟수 늘리기" data-input="aiHitsInput" data-step="1">
+                  <svg class="ico i-plus" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round">
+                    <path d="M5 12h14M12 5v14" />
+                  </svg>
+                </button>
+              </div>
+            </div>
+            <div class="field" data-pixel>
               <span class="color-label">
                 <label for="colorPicker">감지 색상</label>
                 <button type="button" class="ghost" data-open="colorHelp" aria-label="감지 색상 도움말" aria-haspopup="dialog" aria-controls="colorHelp">
@@ -392,7 +441,7 @@
                 </svg>
               </label>
             </div>
-            <div class="field">
+            <div class="field" data-pixel>
               <label for="tolInput">색상 오차</label>
               <div class="stepper">
                 <button aria-label="색상 오차 줄이기" data-input="tolInput" data-step="-1">
@@ -438,7 +487,7 @@
                 </button>
               </div>
             </div>
-            <div class="field">
+            <div class="field" data-pixel>
               <label for="minPxInput">최소 픽셀 수</label>
               <div class="stepper">
                 <button aria-label="최소 픽셀 수 줄이기" data-input="minPxInput" data-step="-1">
@@ -1071,8 +1120,9 @@
             />
           </svg>
           <div>
-            <h3>룬 색상 맞추기</h3>
-            <p>PC 환경에 따라 동일한 룬도 감지되는 색상이 조금씩 다를 수 있습니다. 정확한 감지를 위해 기본값 사용보다는 실제 룬이 나타났을 때 <strong>룬 알리미의 ‘감지 영역’ 미리보기에서 보라색 마름모의 중앙을 클릭하여 감지 색상을 직접 지정</strong>하시는 것을 권장합니다.</p>
+            <h3>감지 방식 선택하기</h3>
+            <p>AI 모드에서는 <strong>감지 영역</strong> 오른쪽 위에 현재 표식의 룬 일치도가 100점 만점으로 표시됩니다. 표식이 없으면 점수 대신 ‘—’가 표시됩니다. <strong>감지 설정 → 룬 일치도 기준</strong>에서 최소 점수를 1~99점으로 조절할 수 있습니다. 기본값은 80점입니다. 룬을 놓치면 기준을 조금 낮추고, 잘못된 알림이 잦으면 높여 보세요. 다른 아이콘과 모양이 더 잘 맞는 표식은 제외합니다.</p>
+            <p>색상 모드를 선택하면 직접 지정한 색상으로 감지합니다. PC 환경에 따라 동일한 룬도 감지되는 색상이 조금씩 다를 수 있습니다. 정확한 감지를 위해 기본값 사용보다는 실제 룬이 나타났을 때 <strong>룬 알리미의 ‘감지 영역’ 미리보기에서 보라색 마름모의 중앙을 클릭하여 감지 색상을 직접 지정</strong>하시는 것을 권장합니다.</p>
             <p>일치한 픽셀은 청록색으로 표시됩니다. 룬을 놓치면 색상 오차를 5씩 높여 보십시오.</p>
           </div>
         </article>
@@ -1095,7 +1145,7 @@
           <div>
             <h3>알림 확인하기</h3>
             <p>
-              일치한 픽셀이 설정한 개수 이상이면 소리가 나요. ‘미니 창’을 누르면 별도의 창에서 상태와 남은 시간을
+              AI 모드는 같은 위치에서 룬을 기본 3회 연속 감지하면 알려 드립니다. <strong>감지 설정 → 알림 조건</strong>에서 1~10회로 조절할 수 있습니다. 횟수를 줄이면 더 빨리 알려 주고, 늘리면 잠깐 나타난 표식에 덜 반응합니다. 색상 모드는 일치하는 픽셀이 설정한 개수 이상이면 알려 드립니다. ‘미니 창’을 누르면 별도의 창에서 상태와 남은 시간을
               볼 수 있어요.
             </p>
           </div>
@@ -1222,6 +1272,10 @@
     <audio id="alertAudio" preload="auto" src="./rune/alert.mp3"></audio>
     <script src="./common/ui.js"></script>
     <script src="./rune/map_locate.js"></script>
+    <script src="./rune/model/weights.js"></script>
+    <script src="./rune/model/simbol.js"></script>
+    <script src="./rune/model/rune-net.js"></script>
+    <script src="./rune/model/shape.js"></script>
     <script src="./rune/rune-alert.js"></script>
     <script src="./auction/auction-math.js"></script>
     <script src="./auction/auction.js"></script>

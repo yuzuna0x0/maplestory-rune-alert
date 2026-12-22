@@ -311,6 +311,44 @@ body:not(.sharing) #previewBox {
 .settings {
   min-width: 0;
 }
+
+/* 감지 방식은 원본의 설정 탭 안에서 전환한다. */
+.detector-choice {
+  display: flex;
+  width: 154px;
+  max-width: 58%;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: var(--control);
+  background: var(--soft);
+}
+.detector-choice button {
+  flex: 1;
+  padding: 0;
+  height: 29px;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+}
+.detector-choice button[aria-pressed="true"] {
+  color: var(--ink);
+  background: var(--accent);
+  font-weight: 750;
+}
+#aiMode { gap: 4px; }
+#modelVersion { font-size: 12px; font-weight: 600; }
+#modelError { color: var(--danger); font-size: 13px; }
+#panel0[data-mode="color"] .field { min-height: 49px; }
+#previewCanvas.ai { cursor: default; }
+#liveCountInfo { font-variant-numeric: tabular-nums; }
+#liveCountInfo.accepted { color: #75ffda; }
+#aiHint { font-variant-numeric: tabular-nums; }
+#aiScoreInput, #aiHitsInput { width: 2.5ch; }
+@media (max-width: 390px) {
+  .luna .preview-panel .matches { font-size: 12px; padding-inline: 6px; }
+}
+
 .field {
   min-height: 57px;
   color: var(--text);
@@ -347,6 +385,7 @@ body:not(.sharing) #previewBox {
 #help .guide strong {
   color: var(--text);
 }
+.settings #modelError + .field,
 .settings .field + .field {
   border-top: 1px solid var(--divider, var(--line));
 }
