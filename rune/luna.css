@@ -517,9 +517,26 @@ input::-webkit-inner-spin-button {
   gap: 18px;
   font-size: 13px;
 }
-.privacy {
+button.privacy {
   gap: 7px;
+  height: auto;
+  padding: 0;
+  font-size: inherit;
   font-weight: 460;
+  white-space: normal;
+}
+.privacy span {
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+}
+#privacyInfo p {
+  font-size: 14px;
+  line-height: 1.65;
+  word-break: keep-all;
+}
+#privacyInfo p + p {
+  margin-top: 12px;
+  color: var(--muted);
 }
 .privacy .ico {
   width: 16px;

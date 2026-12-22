@@ -756,7 +756,7 @@
       </div>
       <footer>
         <div class="footer-tools">
-          <span class="privacy">
+          <button type="button" class="privacy ghost" data-open="privacyInfo" aria-haspopup="dialog" aria-controls="privacyInfo">
             <svg
               class="ico i-shield-check"
               aria-hidden="true"
@@ -772,8 +772,8 @@
               />
               <path d="m9 12 2 2 4-4" />
             </svg>
-            공유 화면은 이 브라우저 안에서만 처리돼요.
-          </span>
+            <span>공유 화면은 외부로 전송되지 않습니다.</span>
+          </button>
           <button id="resetBtn" class="ghost">
             <svg
               class="ico i-rotate-ccw"
@@ -925,6 +925,17 @@
       <p>1억 메소당 메포를 직접 입력하세요. 기본값은 2,300메포입니다. 이 브라우저에는 시세만 저장되며 초기화를 눌러도 시세는 유지됩니다.</p>
       <p>옥션 관세 환산 비율은 매일 오전 10시에 갱신됩니다. 입력한 시세나 소수점 처리에 따라 예상 관세가 달라질 수 있으니 정확한 비교는 결제창 관세를 입력하세요.</p>
       <p class="sources"><a href="https://maplestory.nexon.com/Guide/N23GameInformation/Articles/394" target="_blank" rel="noopener noreferrer">메이플 옥션 공식 가이드</a> · <a href="https://maplestory.nexon.com/News/Update/818" target="_blank" rel="noopener noreferrer">12월 17일 업데이트</a></p>
+    </dialog>
+    <dialog id="privacyInfo" aria-labelledby="privacyTitle">
+      <div class="panel-head">
+        <h2 id="privacyTitle">화면 공유 안내</h2>
+        <button type="button" class="ghost close" aria-label="닫기">
+          <svg class="ico" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6 18 18M18 6 6 18" /></svg>
+        </button>
+      </div>
+      <p>룬 알리미는 선택하신 화면을 브라우저 안에서만 분석합니다. 화면을 외부로 전송하거나 녹화 파일로 저장하지 않으며, 소리도 캡처하지 않습니다.</p>
+      <p>웹에서 실행하시면 GitHub Pages에서 프로그램 파일을 불러옵니다. 화면 캡처와 룬 감지 과정에서는 외부 서버와 통신하지 않습니다.</p>
+      <p>PC에서 직접 실행하시려면 GitHub 저장소에서 ZIP 파일을 내려받아 압축을 푼 후 <code>index.html</code>을 브라우저로 열어 주십시오.</p>
     </dialog>
     <dialog id="help" aria-labelledby="helpTitle">
       <div class="panel-head">

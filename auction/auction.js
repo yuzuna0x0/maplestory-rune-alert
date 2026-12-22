@@ -46,14 +46,13 @@
     put('typeHint',storageFailed?'이번 창에만 적용':rateSaved?'저장한 시세':value('rate')===el('rate').defaultValue?'기본값 · 직접 수정 가능':'직접 입력');
   }
 
-  function showCost(id,n,d=1n,precise=false) {
+  function showCost(id,n,d=1n) {
     const out=el(id);
     out.classList.remove('best');
     if (n===null) { out.textContent='—';out.title='';return; }
     const unit=document.createElement('small');
     unit.textContent='메소';
-    const priceText = precise ? fraction(n, d, 4) : n % d ? "약 " + fmt(rounded(n, d)) : fmt(n / d);
-    out.replaceChildren(priceText + " ", unit);
+    out.replaceChildren(roundedText(n,d) + " ", unit);
     out.title=money(n,d);
   }
 
@@ -107,21 +106,18 @@
       return;
     }
     const r=calculate({price,qty,times,rate100,home,actual});
-    const feeStr=fraction(r.feeNum*times,r.feeDen,4)+'메포';
-    const roundedTie = r.diff !== null && r.diff !== 0n && rounded(r.total,r.den) === r.local;
-    showCost('total',r.total,r.den,roundedTie);
+    const feeStr=roundedText(r.feeNum*times,r.feeDen)+'메포';
+    showCost('total',r.total,r.den);
     put('feeAmount',feeStr);
     if (r.minimum && actual===null) {
       put('feeLabel','최소 관세');
       if (times>1n) put('feeFormula','10메포 × '+fmt(times)+'회 = ');
     }
     put('extra',money(r.extra,r.den));
-    el('total').title=fraction(r.total,r.den)+'메소';
-    const unitDen=r.den*r.count;
-    const unitText=fraction(r.total,unitDen)+'메소';
+    const unitText=money(r.total,r.den*r.count,fmt);
     put('unit',unitText);
     if (equivalent) {
-      verdict('equivalent',(r.total%unitDen?'약 ':'')+unitText,
+      verdict('equivalent',unitText,
         '관세 '+feeStr+'를 메소로 환산해 포함했어요.');
       return;
     }
@@ -137,7 +133,7 @@
       return;
     }
     const gain=r.diff>0n, gap=gain?r.diff:-r.diff;
-    const diffStr=gap<r.den?money(gap,r.den):(gap%r.den?'약 ':'')+fmt(rounded(gap,r.den))+'메소';
+    const diffStr=money(gap,r.den,fmt);
     el(gain?'total':'local').classList.add('best');
     verdict(gain?'gain':'loss',diffStr+(gain?' 이득':' 손해'),limit);
   }

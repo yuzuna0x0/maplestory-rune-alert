@@ -83,10 +83,8 @@ function priceOf(s) {
 const fmt = n => n.toLocaleString('ko-KR');
 const rounded = (n,d) => (n + d/2n)/d;
 
-function fraction(n,d,places=2) {
-  const factor=10n**BigInt(places), scaled=rounded(n*factor,d);
-  const frac=String(scaled%factor).padStart(places,'0').replace(/0+$/,'');
-  return fmt(scaled/factor)+(frac ? '.'+frac : '');
+function roundedText(n,d,format=fmt) {
+  return (n%d?'약 ':'')+format(rounded(n,d));
 }
 
 function korean(n) {
@@ -101,8 +99,7 @@ function korean(n) {
   return groups.join(' ');
 }
 
-function money(n,d=1n) {
-  if(n>0n && n*100n<d) return '0.01메소 미만';
-  if(n<d && n>0n) return '약 '+fraction(n,d)+'메소';
-  return (n%d?'약 ':'')+korean(rounded(n,d))+'메소';
+function money(n,d=1n,format=korean) {
+  if(n>0n && n<d) return '1메소 미만';
+  return roundedText(n,d,format)+'메소';
 }
