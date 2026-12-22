@@ -336,7 +336,15 @@
           </div>
           <div class="settings" id="panel0">
             <div class="field">
-              <label for="colorPicker">감지 색상</label>
+              <span class="color-label">
+                <label for="colorPicker">감지 색상</label>
+                <button type="button" class="ghost" data-open="colorHelp" aria-label="감지 색상 도움말" aria-haspopup="dialog" aria-controls="colorHelp">
+                  <svg class="ico i-circle-help" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="12" cy="12" r="10" />
+                    <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3M12 17h.01" />
+                  </svg>
+                </button>
+              </span>
               <label class="picker" title="색상 변경">
                 <input id="colorPicker" type="color" value="#d46df0" aria-label="감지 색상 선택" />
                 <i id="rgbSwatch"></i>
@@ -926,6 +934,15 @@
       <p>옥션 관세 환산 비율은 매일 오전 10시에 갱신됩니다. 입력한 시세나 소수점 처리에 따라 예상 관세가 달라질 수 있으니 정확한 비교는 결제창 관세를 입력하세요.</p>
       <p class="sources"><a href="https://maplestory.nexon.com/Guide/N23GameInformation/Articles/394" target="_blank" rel="noopener noreferrer">메이플 옥션 공식 가이드</a> · <a href="https://maplestory.nexon.com/News/Update/818" target="_blank" rel="noopener noreferrer">12월 17일 업데이트</a></p>
     </dialog>
+    <dialog id="colorHelp" aria-labelledby="colorHelpTitle" aria-describedby="colorHelpText">
+      <div class="panel-head">
+        <h2 id="colorHelpTitle">감지 색상 도움말</h2>
+        <button type="button" class="ghost close" aria-label="닫기">
+          <svg class="ico" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6 18 18M18 6 6 18" /></svg>
+        </button>
+      </div>
+      <p id="colorHelpText">PC 환경에 따라 동일한 룬도 감지되는 색상이 조금씩 다를 수 있습니다. 정확한 감지를 위해 기본값 사용보다는 실제 룬이 나타났을 때 <strong>룬 알리미의 ‘감지 영역’ 미리보기에서 보라색 마름모의 중앙을 클릭하여 감지 색상을 직접 지정</strong>하시는 것을 권장합니다.</p>
+    </dialog>
     <dialog id="privacyInfo" aria-labelledby="privacyTitle">
       <div class="panel-head">
         <h2 id="privacyTitle">화면 공유 및 개인정보 보호 안내</h2>
@@ -1026,10 +1043,8 @@
           </svg>
           <div>
             <h3>룬 색상 맞추기</h3>
-            <p>
-              감지 영역에서 룬 아이콘 중앙을 클릭하세요. 일치한 픽셀은 청록색으로 표시돼요. 룬을 놓치면 색상 오차를
-              5씩 높여 보세요.
-            </p>
+            <p>PC 환경에 따라 동일한 룬도 감지되는 색상이 조금씩 다를 수 있습니다. 정확한 감지를 위해 기본값 사용보다는 실제 룬이 나타났을 때 <strong>룬 알리미의 ‘감지 영역’ 미리보기에서 보라색 마름모의 중앙을 클릭하여 감지 색상을 직접 지정</strong>하시는 것을 권장합니다.</p>
+            <p>일치한 픽셀은 청록색으로 표시됩니다. 룬을 놓치면 색상 오차를 5씩 높여 보십시오.</p>
           </div>
         </article>
         <article>

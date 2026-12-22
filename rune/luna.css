@@ -319,6 +319,33 @@ body:not(.sharing) #previewBox {
 .field > label:first-child {
   flex-shrink: 0;
 }
+.color-label {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+}
+.color-label button.ghost {
+  width: 30px;
+  height: 32px;
+  padding: 0;
+  color: var(--accent);
+}
+.color-label button:focus-visible {
+  outline-offset: -2px;
+}
+.color-label .ico {
+  width: 17px;
+  height: 17px;
+}
+#colorHelpText {
+  font-size: 15px;
+  line-height: 1.7;
+  color: var(--muted);
+}
+#colorHelpText strong,
+#help .guide strong {
+  color: var(--text);
+}
 .settings .field + .field {
   border-top: 1px solid var(--divider, var(--line));
 }
@@ -1126,6 +1153,9 @@ body.luna.sharing #previewBox {
   width: 16px;
   height: 16px;
   color: var(--accent);
+}
+#help {
+  width: min(520px, calc(100% - 32px));
 }
 #help .guide article {
   padding: 12px 0;
