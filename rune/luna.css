@@ -173,6 +173,7 @@ video {
   pointer-events: none;
   border: 2px solid #5fffd1;
 }
+#defaultRegionBtn.active,
 #eyedropBtn.active {
   background: var(--tint);
   color: var(--accent);

@@ -181,7 +181,7 @@
         <div class="monitor-col">
           <section class="stage">
             <div class="panel-head">
-              <span id="stageHint">미니맵 영역을 드래그하세요.</span>
+              <span id="stageHint">드래그하면 직접 지정으로 전환돼요.</span>
               <button id="eyedropBtn" class="small" aria-pressed="false">
                 <svg
                   class="ico i-pipette"
@@ -209,8 +209,8 @@
               </div>
             </div>
             <div class="region-row">
-              <p id="regionInfo">공유를 시작하면 기본 영역을 적용해요.</p>
-              <button id="defaultRegionBtn" class="small ghost" title="감지 영역만 기본 위치로 되돌리기">
+              <p id="regionInfo">미니맵을 자동으로 찾아요.</p>
+              <button id="defaultRegionBtn" class="small ghost" title="미니맵 자동 인식 시작">
                 <svg
                   class="ico i-rotate-ccw"
                   aria-hidden="true"
@@ -224,7 +224,7 @@
                   <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
                   <path d="M3 3v5h5" />
                 </svg>
-                기본 영역 복원
+                <span id="autoRegionLabel">자동 인식</span>
               </button>
             </div>
           </section>
@@ -1049,7 +1049,7 @@
           <div>
             <h3>미니맵 영역 지정하기</h3>
             <p>
-              공유한 화면 위에서 미니맵 안쪽만 드래그하세요. 룬과 비슷한 색이 있는 다른 창은 영역에서 빼 주세요.
+              공유를 시작하면 미니맵 테두리를 자동으로 찾아요. 잘못 찾았다면 미니맵 안쪽을 드래그하세요. ‘자동 인식’을 누르면 다시 찾아요.
             </p>
           </div>
         </article>
@@ -1221,6 +1221,7 @@
     <div id="notice" role="status" hidden></div>
     <audio id="alertAudio" preload="auto" src="./rune/alert.mp3"></audio>
     <script src="./common/ui.js"></script>
+    <script src="./rune/map_locate.js"></script>
     <script src="./rune/rune-alert.js"></script>
     <script src="./auction/auction-math.js"></script>
     <script src="./auction/auction.js"></script>

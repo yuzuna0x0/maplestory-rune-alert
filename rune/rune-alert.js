@@ -1,14 +1,6 @@
 // 직접 선택한 알림음을 초기화할 때 사용할 기본 파일
 const DEFAULT_AUDIO_SRC = document.getElementById("alertAudio").src;
 
-// 선택 영역 좌표 기본값
-const DEFAULT_PX_REGION = {
-  x: 0,
-  y: 50,
-  w: 114,
-  h: 48,
-};
-
 const video = document.getElementById("video");
 const stageWrap = document.getElementById("stageWrap");
 const videoScroll = stageWrap.parentElement;
@@ -83,49 +75,128 @@ const remindSecInput = document.getElementById("remindSecInput");
 // 백그라운드 탭에서도 타이머가 늦어지지 않도록 Web Worker로 틱을 발생시킴
 let tickWorker = null;
 let workerFailed = false;
+const mapCanvas = document.createElement("canvas");
+const mapCtx = mapCanvas.getContext("2d", { willReadFrequently: true });
+let mapBox = null;
+let mapWidth = 0, mapHeight = 0, mapCheckAt = 0, mapTimer = null;
+let mapLostAt = null;
+
+function syncRegionMode() {
+  const auto = Boolean(stream && useDefaultRegion);
+  const button = byId("defaultRegionBtn");
+  byId("autoRegionLabel").textContent = auto ? "자동인식중" : "자동 인식";
+  button.classList.toggle("active", auto);
+  button.title = auto ? "미니맵 다시 찾기" : "미니맵 자동 인식 시작";
+  byId("stageHint").textContent = eyedropMode ? "원하는 색을 클릭하세요." :
+    useDefaultRegion ? "드래그하면 직접 지정으로 전환돼요." : "드래그하면 감지 영역을 다시 지정해요.";
+}
+
 function positionRegion() {
-  if (!stream || !video.videoWidth || !video.videoHeight || dragging) return;
-  if (!useDefaultRegion) {
-    showRegion();
+  if (stream && video.videoWidth && video.videoHeight && !dragging) showRegion();
+}
+
+function clearMapTracking() {
+  clearTimeout(mapTimer);
+  mapTimer = mapLostAt = mapBox = null;
+  mapWidth = mapHeight = mapCheckAt = 0;
+  if (useDefaultRegion) normRegion = null;
+}
+
+function clearRegionResult() {
+  clearPreview();
+  liveCountInfo.textContent = "0 px";
+  // Losing a map or changing regions is not evidence that a rune was used.
+  if (playbackSource === "rune") stopPlayback();
+  currentFound = prevFound = false;
+  foundSinceTs = lastAlertAt = null;
+  missCount = 0;
+  stopBlinkLoop();
+}
+
+function readMapPixels(src, x, y, w, h, width = w, height = h) {
+  if (mapCanvas.width !== width) mapCanvas.width = width;
+  if (mapCanvas.height !== height) mapCanvas.height = height;
+  mapCtx.drawImage(src, x, y, w, h, 0, 0, width, height);
+  const pixels = mapCtx.getImageData(0, 0, width, height);
+  mapCtx.clearRect(0, 0, width, height);
+  return pixels;
+}
+
+function findMap(src, width, height) {
+  const scale = Math.min(1, 2200 / width, 1500 / height);
+  if (mapBox) {
+    const { x, y, w, h } = mapBox;
+    const pad = Math.ceil(6 / scale);
+    const left = Math.max(0, x - pad - 3), top = Math.max(0, y - pad - 3);
+    const right = Math.min(width, x + w + pad + 3), bottom = Math.min(height, y + h + pad + 3);
+    const nearby = readMapPixels(src, left, top, right - left, bottom - top);
+    if (MapFinder.matches(nearby, { x: x - left, y: y - top, w, h }, pad)) return mapBox;
+  }
+  const reduced = readMapPixels(src, 0, 0, width, height,
+    Math.max(1, Math.round(width * scale)), Math.max(1, Math.round(height * scale)));
+  const b = MapFinder.find(reduced);
+  if (!b) return null;
+  const x = Math.round(b.x / scale), y = Math.round(b.y / scale);
+  return { x, y, w: Math.min(width - x, Math.round(b.w / scale)),
+    h: Math.min(height - y, Math.round(b.h / scale)) };
+}
+
+// Keep map searches independent of the user's pixel scan interval. The scan
+// worker also checks the deadline when background timers are throttled.
+function refreshMap(src, width, height) {
+  const now = performance.now();
+  if (width !== mapWidth || height !== mapHeight) {
+    clearMapTracking();
+    mapWidth = width;
+    mapHeight = height;
+  }
+  if (now < mapCheckAt) return mapLostAt === null && !!mapBox;
+  const box = findMap(src, width, height);
+  const delay = box ? 5000 : 750;
+  mapCheckAt = now + delay;
+  clearTimeout(mapTimer);
+  mapTimer = setTimeout(checkMapPosition, delay);
+  if (!box) {
+    mapLostAt ??= now;
+    if (mapBox && now - mapLostAt < 1750) {
+      regionInfo.textContent = "미니맵 재확인 중 · 감지 일시 정지";
+      return false;
+    }
+    mapBox = normRegion = null;
+    selBox.style.display = "none";
+    regionInfo.textContent = "미니맵을 찾고 있어요. 미니맵 안쪽을 직접 드래그해도 돼요.";
+    clearRegionResult();
+    return false;
+  }
+  mapLostAt = null;
+  mapBox = box;
+  normRegion = { x: box.x / width, y: box.y / height, w: box.w / width, h: box.h / height };
+  regionInfo.textContent = box.w + " × " + box.h + " px";
+  showRegion();
+  return true;
+}
+
+function checkMapPosition() {
+  if (!stream || !useDefaultRegion) return;
+  const w = latestFrame ? latestFrame.displayWidth : video.videoWidth;
+  const h = latestFrame ? latestFrame.displayHeight : video.videoHeight;
+  if (dragging || !w || !h || (!latestFrame && video.readyState < 2) || performance.now() < mapCheckAt) {
+    mapTimer = setTimeout(checkMapPosition, Math.max(100, mapCheckAt - performance.now()));
     return;
   }
-  let { width, height } = video.getBoundingClientRect();
-  if (!width || !height) {
-    // 첫 프레임 전에 계산기로 이동하면 숨겨진 영상의 표시 크기는 0이다.
-    // 이미 정한 영역은 유지하고, 처음에만 CSS의 최대 크기로 표시 비율을 구한다.
-    if (normRegion) return;
-    const style = getComputedStyle(video);
-    const ratio = Math.min(
-      1,
-      parseFloat(style.maxWidth) / video.videoWidth || 1,
-      parseFloat(style.maxHeight) / video.videoHeight || 1,
-    );
-    width = video.videoWidth * ratio;
-    height = video.videoHeight * ratio;
-  }
-
-  const x = Math.max(0, Math.min(width - 1, DEFAULT_PX_REGION.x));
-  const y = Math.max(0, Math.min(height - 1, DEFAULT_PX_REGION.y));
-  const w = Math.max(1, Math.min(width - x, DEFAULT_PX_REGION.w));
-  const h = Math.max(1, Math.min(height - y, DEFAULT_PX_REGION.h));
-
-  normRegion = {
-    x: x / width,
-    y: y / height,
-    w: w / width,
-    h: h / height,
-  };
-  showRegion();
+  const old = mapBox;
+  if (refreshMap(latestFrame || video, w, h) && old !== mapBox) scanFrame();
 }
 
 function resetRegion() {
   useDefaultRegion = true;
-  normRegion = null;
+  clearMapTracking();
   dragging = false;
   videoScroll.scrollLeft = 0;
   selBox.style.display = "none";
   regionInfo.textContent = REGION_INFO_DEFAULT_TEXT;
-  positionRegion();
+  syncRegionMode();
+  clearRegionResult();
 }
 
 document.getElementById("defaultRegionBtn").addEventListener("click", () => {
@@ -137,7 +208,10 @@ document.getElementById("defaultRegionBtn").addEventListener("click", () => {
 
 // normRegion(비율)을 현재 비디오 표시 크기에 맞춰 선택 박스로 표시
 function showRegion() {
-  if (!normRegion) return;
+  if (!normRegion) {
+    selBox.style.display = "none";
+    return;
+  }
   const rect = video.getBoundingClientRect();
   if (rect.width <= 0 || rect.height <= 0) return;
   const x = normRegion.x * rect.width;
@@ -149,7 +223,10 @@ function showRegion() {
   selBox.style.width = `${w}px`;
   selBox.style.height = `${h}px`;
   selBox.style.display = "block";
-  regionInfo.textContent = `선택 영역: (${Math.round(x)}, ${Math.round(y)}) 크기 ${Math.round(w)}x${Math.round(h)}`;
+  if (!useDefaultRegion) {
+    regionInfo.textContent = "직접 지정 · " + Math.max(1, Math.floor(normRegion.w * video.videoWidth)) +
+      " × " + Math.max(1, Math.floor(normRegion.h * video.videoHeight)) + " px";
+  }
 }
 
 function startBlinkLoop() {
@@ -179,7 +256,7 @@ function syncStatusDisplay() {
   const text = currentFound
     ? "룬 감지!"
     : stream
-      ? "룬 없음"
+      ? (useDefaultRegion && !mapBox ? "미니맵 찾는 중" : "룬 없음")
       : pendingShare
         ? "창 선택 중"
         : "감지 대기 중";
@@ -201,7 +278,7 @@ function syncStatusDisplay() {
   detail.textContent = currentFound
     ? "선택한 영역에서 룬 색상을 찾았어요."
     : stream
-      ? "공유 화면에서 미니맵을 드래그해 감지 영역을 지정하세요."
+      ? "미니맵 위치를 직접 지정하려면 공유 화면을 드래그하세요."
       : pendingShare
         ? "브라우저에서 메이플스토리 창을 선택해 주세요."
         : "메이플스토리 창을 공유하면 룬이 나타날 때 알려드려요.";
@@ -665,9 +742,11 @@ function stopSharing() {
     stream = null;
   }
   stopFrameReader();
-  video.onloadedmetadata = null;
+  video.onloadedmetadata = video.onloadeddata = null;
   video.srcObject = null;
-  if (useDefaultRegion) normRegion = null;
+  clearMapTracking();
+  mapCanvas.width = mapCanvas.height = 1;
+  regionInfo.textContent = useDefaultRegion ? REGION_INFO_DEFAULT_TEXT : "직접 지정 · 저장된 영역 (공유 시작 시 적용)";
   setEyedropper(false);
   dragging = false;
   selBox.style.display = "none";
@@ -773,6 +852,8 @@ startBtn.addEventListener("click", async () => {
       return;
     }
     stream = captured;
+    clearMapTracking();
+    syncRegionMode();
     checkCaptureSize = createCaptureSizeCheck(track);
     clearPreview();
     track.addEventListener(
@@ -791,6 +872,11 @@ startBtn.addEventListener("click", async () => {
           videoScroll.scrollLeft = selBox.offsetLeft - 12;
         }
       });
+    };
+    video.onloadeddata = () => {
+      if (stream !== captured) return;
+      positionRegion();
+      if (!useDefaultRegion || !mapBox) scanFrame();
     };
     video.srcObject = captured;
     restartTimer();
@@ -940,14 +1026,16 @@ stageWrap.addEventListener("pointerup", (e) => {
   const h = Math.abs(curY - dragStart.y);
 
   if (w > 4 && h > 4) {
+    clearMapTracking();
     useDefaultRegion = false;
+    syncRegionMode();
+    clearRegionResult();
     normRegion = {
       x: x / rect.width,
       y: y / rect.height,
       w: w / rect.width,
       h: h / rect.height,
     };
-    regionInfo.textContent = `선택 영역: (${Math.round(x)}, ${Math.round(y)}) 크기 ${Math.round(w)}x${Math.round(h)}`;
     saveSettings();
     scanFrame();
   }
@@ -968,16 +1056,15 @@ function scanFrame() {
   const src = latestFrame || video;
   const srcW = latestFrame ? latestFrame.displayWidth : video.videoWidth;
   const srcH = latestFrame ? latestFrame.displayHeight : video.videoHeight;
-  if (!normRegion || !srcW || (!latestFrame && video.readyState < 2)) {
-    liveCountInfo.textContent = 0 + " px";
-    return;
-  }
+  if (dragging || !srcW || !srcH || (!latestFrame && video.readyState < 2)) return;
   checkCaptureSize?.(srcW, srcH);
+  if (useDefaultRegion && !refreshMap(src, srcW, srcH)) return;
+  if (!normRegion) return;
 
-  const sx = Math.max(0, Math.floor(normRegion.x * srcW));
-  const sy = Math.max(0, Math.floor(normRegion.y * srcH));
-  const sw = Math.max(1, Math.floor(normRegion.w * srcW));
-  const sh = Math.max(1, Math.floor(normRegion.h * srcH));
+  const sx = mapBox?.x ?? Math.max(0, Math.floor(normRegion.x * srcW));
+  const sy = mapBox?.y ?? Math.max(0, Math.floor(normRegion.y * srcH));
+  const sw = mapBox?.w ?? Math.max(1, Math.floor(normRegion.w * srcW));
+  const sh = mapBox?.h ?? Math.max(1, Math.floor(normRegion.h * srcH));
 
   // 크기가 바뀔 때만 대입 (대입하면 캔버스가 초기화/재할당됨)
   if (scanCanvas.width !== sw) scanCanvas.width = sw;
@@ -1068,7 +1155,7 @@ function isValidRegion(r) {
 }
 
 function saveSettings() {
-  // 기본 영역은 화면마다 원본 픽셀 좌표로 계산하고, 드래그한 영역만 비율로 저장한다.
+  // 자동 인식은 공유할 때마다 다시 찾고, 드래그한 영역만 비율로 저장한다.
   const data = {
     color: targetRgb.slice(),
     region: useDefaultRegion ? null : normRegion,
@@ -1110,7 +1197,7 @@ function loadSettings() {
   if (saved && isValidRegion(saved.region)) {
     useDefaultRegion = false;
     normRegion = saved.region;
-    regionInfo.textContent = "선택 영역: 저장된 영역 (공유 시작 시 적용)";
+    regionInfo.textContent = "직접 지정 · 저장된 영역 (공유 시작 시 적용)";
   }
 }
 
@@ -1121,10 +1208,11 @@ document.getElementById("resetBtn").addEventListener("click", () => {
 
   applySettings(DEFAULTS);
 
-  // 선택 영역 → 기본 영역
+  // 선택 영역 → 자동 인식
   highlightPixels.checked = true;
   renderPreview();
   resetRegion();
+  if (stream) scanFrame();
 
   // 스포이드 모드 해제 + 스캔 간격 재적용
   setEyedropper(false);
@@ -1146,6 +1234,7 @@ document.getElementById("cycleClearBtn").addEventListener("click", () => {
 setInterval(updateSubText, 500);
 
 loadSettings();
+syncRegionMode();
 restartTimer();
 Object.values(NUMBER_FIELDS).forEach((id) => {
   const input = document.getElementById(id);
@@ -1164,7 +1253,7 @@ function setEyedropper(on) {
   eyedropBtn.setAttribute("aria-pressed", String(eyedropMode));
   eyedropBtn.querySelector("span").textContent = eyedropMode ? "선택 취소" : "스포이드";
   document.body.classList.toggle("picking", eyedropMode);
-  byId("stageHint").textContent = eyedropMode ? "원하는 색을 클릭하세요." : "미니맵 영역을 드래그하세요.";
+  syncRegionMode();
 }
 function refreshUI() {
   all('input[type="range"]').forEach((input) => {
