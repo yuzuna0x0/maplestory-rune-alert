@@ -4,9 +4,9 @@ const MapFinder=(()=>{
 
   // Classic scripts allow both launchers to open directly from disk.
   const node=typeof module!=='undefined'&&module.exports;
-  const {find,matches,headerMargin}=node?require('./minimap/search.js'):MinimapSearch;
-  const {inspect}=node?require('./minimap/geometry.js'):MinimapGeometry;
-  const {createSampler,extract,readFrames,drawPreview}=node?require('./minimap/frames.js'):MinimapFrames;
+  const {find,matches,headerMargin}=node?require('./minimap-finder.js'):MinimapSearch;
+  const {inspect}=node?require('./minimap-visibility.js'):MinimapGeometry;
+  const {createSampler,extract,readFrames,drawPreview}=node?require('./minimap-capture.js'):MinimapFrames;
 
   const timing=Object.freeze({rune:250,cover:1000,position:3000});
   const earlyMs=12;
@@ -147,7 +147,7 @@ const MapFinder=(()=>{
 
   // Only publish verified geometry. When a crop is hidden, keep the last
   // known rectangle as a search hint but do not hand it to the detector.
-  function createTracker(){
+  function createTracker(background=null){
     const watch=createTitleWatch();
     const sampler=createSampler();
     const rememberMs=timing.position;
@@ -156,6 +156,7 @@ const MapFinder=(()=>{
     let retryAt=0,positionAt=0,searchAt=0;
 
     function forget(absentSince=null){
+      background?.discard();
       known=lastMask=null;
       missingSince=absentSince;
       searchAt=positionAt=0;
@@ -163,6 +164,7 @@ const MapFinder=(()=>{
     }
 
     function reset(){
+      background?.reset();
       forget();
       state='missing';
       retryAt=width=height=0;
@@ -191,6 +193,7 @@ const MapFinder=(()=>{
     }
 
     function keep(observation,now,sample){
+      background?.discard();
       const {image,area,mask,verified}=observation;
       const active=tracking();
       if(!active||now+earlyMs>=positionAt)
@@ -212,6 +215,37 @@ const MapFinder=(()=>{
       return !watch.changed(src,known,now,recovered,mask);
     }
 
+    function queueSearch(src,now,replacement){
+      return background?.submit(src,Math.max(1,Math.round(width*k)),Math.max(1,Math.round(height*k)),
+        {now,replacement,stamp:src.timestamp??src.currentTime});
+    }
+
+    // A reply is only a location hint. Validate the latest native crop
+    // before publishing any coordinates or passing pixels to the detector.
+    function acceptSearch(src,result,now,sample){
+      const {box,covered,replacement,stamp}=result;
+      if(!box){
+        if(!replacement)miss(covered,result.now);
+        return null;
+      }
+      const next=nativeBox(box,k,width,height);
+      if(replacement&&(box.partial||sameBounds(next)))return null;
+      const {image,area}=sampler.around(src,width,height,next,pad,headerMargin(next.w));
+      const current=observe(image,area,pad,true);
+      const hidden=hidesSide(current.mask,next);
+      if(!current.visible||current.resized||current.mask?.uncertain||hidden||
+          (replacement&&current.mask)){
+        if(!replacement)miss(hidden||current.covered,result.now);
+        return null;
+      }
+      if(!watch.confirm(box,stamp)){
+        confirmLater(result.now);
+        return null;
+      }
+      startTracking(src,next,now,sample);
+      return keep(current,now,sample);
+    }
+
     function fullScreen(src){
       return sampler.pixels(src,0,0,width,height,
         Math.max(1,Math.round(width*k)),Math.max(1,Math.round(height*k)));
@@ -229,7 +263,12 @@ const MapFinder=(()=>{
       const scanAll=now+earlyMs>=searchAt;
       if(scanAll)searchAt=now+timing.position;
       retryAt=Math.min(now+timing.cover,searchAt);
+      if(scanAll&&queueSearch(src,now,true))return null;
       return tryReplacement(src,observation,now,sample,scanAll);
+    }
+
+    function sameBounds(next){
+      return known&&['x','y','w','h'].every(key=>Math.abs(next[key]-known[key])<=pad);
     }
 
     // A failed search must preserve the last reliable coordinates.
@@ -241,7 +280,7 @@ const MapFinder=(()=>{
         x:known.x-area.x+box.x,y:known.y-area.y+box.y,
         w:box.w,h:box.h,scale:box.scale
       };
-      if(['x','y','w','h'].every(key=>Math.abs(next[key]-known[key])<=pad))return null;
+      if(sameBounds(next))return null;
       if(inspect(image,box,scanAll?6:pad).broken)return null;
 
       startTracking(src,next,now,sample);
@@ -301,15 +340,28 @@ const MapFinder=(()=>{
         }
       }
       if(!box){
+        if(queueSearch(src,now,false)){
+          if(state==='ready'||state==='partial')state='missing';
+          return null;
+        }
         image=fullScreen(src);
         box=find(image,hint);
       }
       const candidate=watch.confirm(box,src.timestamp??src.currentTime);
       if(candidate)return bind(src,candidate,image,now,sample);
-      if(watch.confirming){
-        if(state!=='covered')state='confirming';
-        searchAt=retryAt=now+timing.rune;
-      }else if(hint.covered){
+      if(watch.confirming)confirmLater(now);
+      else miss(hint.covered,now);
+      return null;
+    }
+
+    function confirmLater(now){
+      if(state!=='covered')state='confirming';
+      searchAt=retryAt=now+timing.rune;
+    }
+
+    function miss(covered,now){
+      watch.confirm(null);
+      if(covered){
         state='covered';
         if(!known)missingSince=null;
         searchAt=retryAt;
@@ -317,12 +369,13 @@ const MapFinder=(()=>{
         state='missing';
         missingSince??=now;
         // On small captures the corner check already covers the entire image.
+        const small=width*k<=cornerWidth&&height*k<=cornerHeight;
         searchAt=small?retryAt:now+fullSearchInterval(now-missingSince);
       }
-      return null;
     }
 
     function startTracking(src,rectangle,now,sample){
+      background?.discard();
       known=rectangle;
       watch.bind(src,known,now);
       state='ready';
@@ -332,14 +385,17 @@ const MapFinder=(()=>{
       if(sample)sample.verified=true;
     }
 
+    // A fully hidden side cannot establish the width of a new rectangle.
+    function hidesSide(mask,box){
+      return mask&&mask.y0===0&&mask.y1===box.h&&(mask.x0===0||mask.x1===box.w);
+    }
+
     function bind(src,box,image,now,sample){
       startTracking(src,nativeBox(box,k,width,height),now,sample);
       if(box.partial){
         const first=nearby(src,true);
         const mask=first.mask;
-        // Without a previous width, a hidden side cannot establish the
-        // true extent. Wait until the frame becomes measurable.
-        if(mask&&mask.y0===0&&mask.y1===known.h&&(mask.x0===0||mask.x1===known.w)){
+        if(hidesSide(mask,known)){
           known=null;
           watch.reset();
           state='covered';
@@ -360,6 +416,12 @@ const MapFinder=(()=>{
         forget(missingSince);
         retryAt=0;
       }
+      const result=background?.take();
+      if(result){
+        if(!result.retry)return acceptSearch(src,result,now,sample);
+        // A worker error permanently selects the original synchronous path.
+        searchAt=retryAt=0;
+      }
       const active=tracking();
       if(!force&&now+earlyMs<nextCheck()){
         if(!active)return null;
@@ -375,18 +437,50 @@ const MapFinder=(()=>{
       return checkKnown(src,now,sample,force,verify);
     }
 
+    // A single search never schedules another check or retains a mask.
+    function findOnce(src,w,h){
+      // undefined means a full search is still running. Only consume the
+      // response for this capture size and keep no recurring search timer.
+      if(background?.pending&&w===width&&h===height)return undefined;
+      if(!background?.ready)reset();
+      try{
+        const box=update(src,w,h,performance.now(),null,true);
+        if(background?.pending)return undefined;
+        return state==='ready'?box:null;
+      }finally{
+        if(!background?.pending)reset();
+      }
+    }
+
     return {
-      reset,update,
+      reset,update,findOnce,
       get state(){return state;},
       get remembered(){return known;},
       get uncertain(){return !!lastMask?.uncertain;},
       get nextAt(){
+        if(background?.ready)return 0;
         if(!known||missingSince===null)return nextCheck();
         return Math.min(retryAt,missingSince+rememberMs);
       }
     };
   }
 
-  return {find,matches,headerMargin,createTitleWatch,createTracker,readFrames,drawPreview,timing,canRecord};
+  // Store proportions so relaunching at the same size recovers exact pixels.
+  function relative({x,y,w,h},width,height){
+    return {x:x/width,y:y/height,w:w/width,h:h/height};
+  }
+  function validRegion(r){
+    return !!r&&['x','y','w','h'].every(k=>Number.isFinite(r[k]))&&
+      r.x>=0&&r.y>=0&&r.w>0&&r.h>0&&r.x+r.w<=1.0001&&r.y+r.h<=1.0001;
+  }
+  function fixedBox(r,width,height){
+    if(!validRegion(r)||!width||!height)return null;
+    const x=Math.min(width-1,Math.round(r.x*width)),y=Math.min(height-1,Math.round(r.y*height));
+    return {x,y,w:Math.min(width-x,Math.max(1,Math.round(r.w*width))),
+      h:Math.min(height-y,Math.max(1,Math.round(r.h*height)))};
+  }
+
+  return {find,matches,headerMargin,createTitleWatch,createTracker,readFrames,drawPreview,timing,canRecord,
+    relative,validRegion,fixedBox};
 })();
 if(typeof module!=='undefined')module.exports=MapFinder;

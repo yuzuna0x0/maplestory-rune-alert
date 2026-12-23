@@ -155,7 +155,20 @@ video {
   margin: 0;
   font-variant-numeric: tabular-nums;
 }
+.region-row .map-controls {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 13px;
+}
+.region-row .switch {
+  font-size: 13px;
+  white-space: nowrap;
+}
 #defaultRegionBtn {
+  min-width: 90px;
+  justify-content: center;
+  white-space: nowrap;
   height: 29px;
   font-size: 12px;
   padding-inline: 6px;

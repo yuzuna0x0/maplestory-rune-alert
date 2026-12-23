@@ -1,5 +1,5 @@
 // Locate the map and validate a known rectangle in image coordinates.
-const MinimapSearch=(()=>{
+function createMinimapSearch(){
   'use strict';
 
   // A standard header is ~96 px tall at 1x. Use the map width only as an
@@ -9,9 +9,14 @@ const MinimapSearch=(()=>{
 
   // Measure the muted panel background and light strokes of buttons/text.
   // No assets, OCR, map names or screen coordinates are required.
-  function header(image,left,top,width,fragment=false){
+  function header(image,left,top,width,mode='normal'){
+    const fragment=mode==='fragment',recover=mode==='recovery';
     const {data,width:stride}=image;
     const ceiling=Math.min(fragment?width/112:maxScale(width),top/87);
+    // A translucent title can be brighter than the normal panel. In the
+    // second pass keep the text threshold fixed and require both lines,
+    // the thumbnail and a complete frame.
+    const backgroundLimit=recover?136:114;
     let best=null;
     function band(x1,y1,x2,y2,step){
       const right=Math.min(stride,Math.ceil(x2)),bottom=Math.ceil(y2);
@@ -22,7 +27,7 @@ const MinimapSearch=(()=>{
           n++;
           if(data[k+3]<168)continue;
           if(Math.max(r,g,b)-Math.min(r,g,b)>66)continue;
-          if(g<114)dark++;
+          if(g<backgroundLimit)dark++;
           else if(g>=136)ink++;
         }
       }
@@ -37,7 +42,7 @@ const MinimapSearch=(()=>{
       const upper=sample(57,-54,length,18),lower=sample(57,-28,length,18);
       const text=b=>b.dark>.45&&b.ink>=.022&&b.ink<.50;
       const lines=Number(text(upper))+Number(text(lower));
-      if(!lines)continue;
+      if(!lines||(recover&&lines!==2))continue;
 
       // The toolbar flanks the header. Test both ends at the same scale.
       const button=x=>{
@@ -52,11 +57,14 @@ const MinimapSearch=(()=>{
       const right=width/s-11;
       const buttons=Number(button(10))+Number(button(right))+
         Number(button(right-30))+Number(button(right-60));
-      if(buttons<2)continue;
+      if(!recover&&buttons<2)continue;
       const icon=sample(1,-12,46,9);
       const iconEdge=icon.ink>.09;
+      if(recover&&!iconEdge)continue;
+      // A scrolling notice can obscure the buttons. In that case the
+      // player marker must independently confirm the candidate.
       const quality=buttons*.12+lines*.18+(iconEdge ? .12 : 0)+gap.dark*.04;
-      if(!best||quality>best.quality)best={quality,scale:s};
+      if(!best||quality>best.quality)best={quality,scale:s,buttons};
     }
     return best;
   }
@@ -102,6 +110,8 @@ const MinimapSearch=(()=>{
     }
     return false;
   }
+
+  const recoveryShade=330; // Mean RGB below 110 on the translucent map.
 
   // A covered rail can leave just one L-shaped corner. Use the actual ends
   // of the uprights, never the map width, to locate the bottom edge.
@@ -193,7 +203,7 @@ const MinimapSearch=(()=>{
           return false;
         }
         if(!vertical(a.start)||vertical(a.last))continue;
-        const panel=header(image,a.start,a.y,a.span,true);
+        const panel=header(image,a.start,a.y,a.span,'fragment');
         if(!panel)continue;
         if(playerDot(image,a.start,a.y,a.last,b.y,panel.scale))return true;
         // The player may also be behind the window. Require a straight
@@ -214,7 +224,7 @@ const MinimapSearch=(()=>{
   // Build one pixel mask per search and reuse it for each detection pass.
   function collectRails(image,local,includeFragments){
     const {data,width:w,height:h}=image;
-    const light=new Uint8Array(w*h), runs=[],rows=[],fragments=[];
+    const light=new Uint8Array(w*h), runs=[],rows=[],bottoms=[],fragments=[];
     const maxW=Math.min(1250,Math.round(w*(local||w<760 ? .99 : .64)));
     for(let y=0;y<h;y++){
       let start=-1,last=-1,hits=0;
@@ -241,20 +251,28 @@ const MinimapSearch=(()=>{
     for(const row of runs){
       const {y,start,span}=row;
       const d=Math.min(10,Math.max(4,Math.ceil(span/52)));
-      let thin=0;
+      let thin=0,below=0;
       for(let j=0;j<16;j++){
         const x=start+Math.floor((j+.5)*span/16);
-        if(!light[(y-d)*w+x]&&!light[(y+d)*w+x])thin++;
+        if(!light[(y+d)*w+x]){
+          if(!light[(y+1)*w+x])below++;
+          if(!light[(y-d)*w+x])thin++;
+        }
       }
-      if(thin<6)continue;
+      if(thin<6){
+        // Snow or a bright platform can merge with the bottom rail. Only
+        // keep the outer edge, never use it as a title or a clipped panel.
+        if(y+d<h&&span>=82&&below>=14&&bottoms.length<300)bottoms.push({...row,bottomOnly:true});
+        continue;
+      }
       if(includeFragments&&fragments.length<600)fragments.push(row);
       if(span>=82)rows.push(row);
       if(rows.length>3000)return null;
     }
-    return {rows,light,fragments};
+    return {rows,light,fragments,bottoms};
   }
 
-  function bestFramedMap(image,rows,light,headers){
+  function bestFramedMap(image,rows,light,headers,recover=false){
     const {data,width:w,height:h}=image;
     let best=null;
     let coveredSide=null;
@@ -271,29 +289,38 @@ const MinimapSearch=(()=>{
     }
     for(let i=0;i<rows.length;i++)for(let j=i+1;j<rows.length;j++){
       const a=rows[i],b=rows[j],dh=b.y-a.y;
+      if(a.bottomOnly)break;
       if(dh<12)continue;
       if(dh>Math.min(750,h*.94))break;
       if(Math.abs(a.start-b.start)>12 || Math.abs(a.last-b.last)>12 || dh>a.span*2)continue;
       // Check each possible title once, before scanning large areas.
-      if(!headers.has(i))headers.set(i,header(image,a.start,a.y,a.span));
+      if(!headers.has(i))headers.set(i,header(image,a.start,a.y,a.span,recover?'recovery':'normal'));
       const panel=headers.get(i);
       if(!panel||dh<22*panel.scale)continue;
       const left=Math.min(a.start,b.start),right=Math.max(a.last,b.last);
       const pad=Math.max(4,Math.ceil(6*panel.scale));
       const s1=side(left,a.y,b.y,pad),s2=side(right,a.y,b.y,pad);
+      // Require the same corners on both rails. An overlapping menu can
+      // otherwise supply a convincing but unrelated side or bottom edge.
+      if(recover){
+        const tolerance=Math.ceil(4*panel.scale);
+        if(Math.abs(a.start-b.start)>tolerance||Math.abs(a.last-b.last)>tolerance||
+           Math.min(s1,s2)<.86)continue;
+      }
       const interrupted=s1<.57||s2<.57;
       if(interrupted&&(best||Math.min(s1,s2)<.35||Math.max(s1,s2)<.86))continue;
+      const shade=recover?recoveryShade:285;
       let total=0,dark=0,other=0;
       for(let y=a.y+4;y<b.y-3;y+=3)for(let x=left+3;x<right-2;x+=3){
         const k=(y*w+x)*4;
         total++;
-        if(data[k]+data[k+1]+data[k+2]<285)dark++;
+        if(data[k]+data[k+1]+data[k+2]<shade)dark++;
         else if(Math.max(data[k],data[k+1],data[k+2])-Math.min(data[k],data[k+1],data[k+2])>58)other++;
       }
       if(dark<total*.36)continue;
       const dot=playerDot(image,left,a.y,right,b.y,panel.scale);
       const confidence=panel.quality+(dot ? .16 : 0);
-      if(confidence<.68)continue;
+      if(recover ? panel.buttons<2&&!dot : confidence<.68)continue;
       const score=s1+s2+dark/total+confidence+Math.min(.24,other/total);
       const box={x:left,y:a.y+2,w:right-left+1,h:dh-3,scale:panel.scale,score};
       if(interrupted){
@@ -325,10 +352,14 @@ const MinimapSearch=(()=>{
     if(hint)hint.covered=false;
     const rails=collectRails(image,local,!!hint);
     if(!rails)return null;
-    const {rows,light,fragments}=rails;
+    const {rows,light,fragments,bottoms}=rails;
     const headers=new Map();
-    const best=bestFramedMap(image,rows,light,headers)||
+    let best=bestFramedMap(image,rows,light,headers)||
       bestPartialMap(image,rows,light,headers);
+    if(!best&&rows.length){
+      const candidates=bottoms.length?rows.concat(bottoms).sort((a,b)=>a.y-b.y):rows;
+      best=bestFramedMap(image,candidates,light,new Map(),true);
+    }
     if(!best&&hint)hint.covered=clippedMap(image,fragments,light);
     return best;
   }
@@ -368,17 +399,21 @@ const MinimapSearch=(()=>{
       }
       return false;
     }
-    let dark=0,total=0;
+    let dark=0,shaded=0,total=0;
     for(let v=y+3;v<y+h-3;v+=4)for(let u=x+3;u<x+w-3;u+=4){
       const k=4*(v*width+u);
-      if(data[k]+data[k+1]+data[k+2]<285)dark++;
+      const sum=data[k]+data[k+1]+data[k+2];
+      if(sum<285)dark++;
+      if(sum<recoveryShade)shaded++;
       total++;
     }
-    if(!total||dark<total*.30)return false;
-    const panel=header(image,x,y-2,w);
-    return !!panel&&panel.quality>=.49;
+    if(!total||shaded<total*.30)return false;
+    if(dark>=total*.30&&header(image,x,y-2,w)?.quality>=.49)return true;
+    const recovered=header(image,x,y-2,w,'recovery');
+    return !!recovered&&(recovered.buttons>=2||playerDot(image,x,y-2,x+w-1,y+h+1,recovered.scale));
   }
 
   return {find,matches,headerMargin};
-})();
+}
+const MinimapSearch=createMinimapSearch();
 if(typeof module!=='undefined')module.exports=MinimapSearch;

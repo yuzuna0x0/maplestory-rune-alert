@@ -50,7 +50,9 @@ let eyedropMode = false;
 let dragging = false;
 let dragStart = { x: 0, y: 0 };
 let normRegion = null;
-let useDefaultRegion = true;
+let useDefaultRegion = false;
+let savedRegion = null;
+let findPending = false, findFailed = false;
 let targetRgb = [212, 109, 240];
 let prevFound = false;
 let playbackSource = null; // "rune" 또는 "preview"
@@ -75,7 +77,15 @@ const remindSecInput = document.getElementById("remindSecInput");
 // 백그라운드 탭에서도 타이머가 늦어지지 않도록 Web Worker로 틱을 발생시킴
 let tickWorker = null;
 let workerFailed = false;
-const mapTracker = MapFinder.createTracker();
+const mapTracker = MapFinder.createTracker(createMapWorker(() => {
+  if (!stream || dragging) return;
+  if (!useDefaultRegion) {
+    if (findPending) scanFrame();
+    return;
+  }
+  clearTimeout(mapTimer);
+  checkMapPosition();
+}));
 let mapBox = null, mapTimer = null;
 
 // AI and pixel detection share the original preview, timer and alert lifecycle.
@@ -187,13 +197,30 @@ function countRuneHit() {
 
 
 function syncRegionMode() {
-  const auto = Boolean(stream && useDefaultRegion);
   const button = byId("defaultRegionBtn");
-  byId("autoRegionLabel").textContent = auto ? "자동인식중" : "자동 인식";
-  button.classList.toggle("active", auto);
-  button.title = auto ? "미니맵 다시 찾기" : "미니맵 자동 인식 시작";
+  byId("autoTrack").checked = useDefaultRegion;
+  const label = useDefaultRegion ? "강제 재설정" : "미니맵 찾기";
+  byId("autoRegionLabel").textContent = label;
+  button.disabled = !stream;
+  button.classList.toggle("active", useDefaultRegion);
+  button.title = useDefaultRegion ? label : "미니맵을 한 번 찾아 영역 고정";
+  button.setAttribute("aria-label", label);
   byId("stageHint").textContent = eyedropMode ? "원하는 색을 클릭하세요." :
-    useDefaultRegion ? "드래그하면 직접 지정으로 전환돼요." : "드래그하면 감지 영역을 다시 지정해요.";
+    useDefaultRegion ? "드래그하면 자동 추적이 꺼지고 영역이 고정돼요." : "드래그해서 감지 영역을 지정하세요.";
+}
+
+function rememberRegion() {
+  if (!normRegion || (savedRegion && ["x", "y", "w", "h"].every(k => normRegion[k] === savedRegion[k]))) return;
+  savedRegion = normRegion;
+  saveSettings();
+}
+
+function showFixedInfo() {
+  const box = MapFinder.fixedBox(normRegion, video.videoWidth, video.videoHeight);
+  regionInfo.textContent = !normRegion
+    ? (findPending ? "미니맵을 찾고 있어요." : findFailed ? "찾지 못했어요. 다시 찾거나 직접 드래그해 주세요." : "미니맵을 찾거나 직접 드래그해 주세요.")
+    : (findFailed ? "탐색 실패 · 기존 영역 유지" : "영역 고정") +
+      (box ? " · " + box.w + " × " + box.h + " px" : " · 공유 시작 시 적용");
 }
 
 function positionRegion() {
@@ -247,7 +274,8 @@ function refreshMap(src, width, height, sample, force = false) {
   if (box !== mapBox || state !== previous || wasUncertain !== mapTracker.uncertain) {
     if (mapBox && box !== mapBox) clearRegionResult();
     mapBox = box;
-    normRegion = { x: box.x / width, y: box.y / height, w: box.w / width, h: box.h / height };
+    normRegion = MapFinder.relative(box, width, height);
+    rememberRegion();
     regionInfo.textContent = box.w + " × " + box.h + " px" +
       (mapTracker.uncertain ? " · 가림 범위 불확실 · 기존 영역 유지" :
         state === "partial" ? " · 빨간 영역은 감지에서 제외" : "");
@@ -276,20 +304,33 @@ function checkMapPosition() {
 }
 
 function resetRegion() {
-  useDefaultRegion = true;
   clearMapTracking();
   dragging = false;
   videoScroll.scrollLeft = 0;
   selBox.style.display = "none";
-  regionInfo.textContent = REGION_INFO_DEFAULT_TEXT;
+  normRegion = useDefaultRegion ? null : savedRegion;
+  findPending = findFailed = false;
+  if (useDefaultRegion) regionInfo.textContent = REGION_INFO_DEFAULT_TEXT;
+  else showFixedInfo();
   syncRegionMode();
   clearRegionResult();
 }
 
-document.getElementById("defaultRegionBtn").addEventListener("click", () => {
+byId("autoTrack").addEventListener("change", (e) => {
+  useDefaultRegion = e.target.checked;
   resetRegion();
   setEyedropper(false);
   saveSettings();
+  positionRegion();
+  syncStatusDisplay();
+  scanFrame();
+});
+
+byId("defaultRegionBtn").addEventListener("click", () => {
+  if (!stream) return;
+  setEyedropper(false);
+  if (useDefaultRegion) resetRegion();
+  else findPending = true;
   scanFrame();
 });
 
@@ -310,10 +351,7 @@ function showRegion() {
   selBox.style.width = `${w}px`;
   selBox.style.height = `${h}px`;
   selBox.style.display = "block";
-  if (!useDefaultRegion) {
-    regionInfo.textContent = "직접 지정 · " + Math.max(1, Math.floor(normRegion.w * video.videoWidth)) +
-      " × " + Math.max(1, Math.floor(normRegion.h * video.videoHeight)) + " px";
-  }
+  if (!useDefaultRegion) showFixedInfo();
 }
 
 function startBlinkLoop() {
@@ -344,7 +382,7 @@ function syncStatusDisplay() {
   const partial = stream && useDefaultRegion && mapTracker.state === "partial";
   const text = currentFound ? "룬 감지!" :
     partial ? "미니맵 일부 가림" : covered ? "미니맵 가려짐" :
-    stream ? (useDefaultRegion && !mapBox ? "미니맵 찾는 중" : "룬 없음") :
+    stream ? (!normRegion ? (useDefaultRegion || findPending ? "미니맵 찾는 중" : "영역 지정 필요") : "룬 없음") :
     pendingShare ? "창 선택 중" : "감지 대기 중";
   const fontSize = fontRange.value + "px";
   fontSizeText.textContent = fontSize;
@@ -801,7 +839,9 @@ function stopSharing() {
   video.onloadedmetadata = video.onloadeddata = null;
   video.srcObject = null;
   clearMapTracking();
-  regionInfo.textContent = useDefaultRegion ? REGION_INFO_DEFAULT_TEXT : "직접 지정 · 저장된 영역 (공유 시작 시 적용)";
+  findPending = findFailed = false;
+  if (useDefaultRegion || !normRegion) regionInfo.textContent = REGION_INFO_DEFAULT_TEXT;
+  else showFixedInfo();
   setEyedropper(false);
   dragging = false;
   selBox.style.display = "none";
@@ -910,6 +950,8 @@ startBtn.addEventListener("click", async () => {
     }
     stream = captured;
     clearMapTracking();
+    findPending = !useDefaultRegion && !normRegion;
+    findFailed = false;
     syncRegionMode();
     checkCaptureSize = createCaptureSizeCheck(track);
     clearPreview();
@@ -1101,6 +1143,7 @@ stageWrap.addEventListener("pointerup", (e) => {
   if (w > 4 && h > 4) {
     clearMapTracking();
     useDefaultRegion = false;
+    findPending = findFailed = false;
     syncRegionMode();
     clearRegionResult();
     normRegion = {
@@ -1109,7 +1152,9 @@ stageWrap.addEventListener("pointerup", (e) => {
       w: w / rect.width,
       h: h / rect.height,
     };
+    savedRegion = normRegion;
     saveSettings();
+    syncStatusDisplay();
     scanFrame();
   }
   showRegion();
@@ -1134,6 +1179,20 @@ function scanFrame() {
   checkCaptureSize?.(srcW, srcH);
   const sample = {};
   if (useDefaultRegion && !refreshMap(src, srcW, srcH, sample)) return;
+  if (!useDefaultRegion && findPending) {
+    const box = mapTracker.findOnce(src, srcW, srcH);
+    if (box === undefined) return;
+    findPending = false;
+    findFailed = !box;
+    if (box) {
+      clearRegionResult();
+      normRegion = MapFinder.relative(box, srcW, srcH);
+      rememberRegion();
+    }
+    showRegion();
+    showFixedInfo();
+    syncStatusDisplay();
+  }
   if (!normRegion) return;
   if (aiMode) {
     if (!aiReady) return;
@@ -1146,11 +1205,7 @@ function scanFrame() {
   if (sample.frame) {
     previewFrame = sample.frame;
   } else {
-    // Manual selections and maps found on downscaled images need native pixels.
-    const sx = mapBox?.x ?? Math.max(0, Math.floor(normRegion.x * srcW));
-    const sy = mapBox?.y ?? Math.max(0, Math.floor(normRegion.y * srcH));
-    const sw = mapBox?.w ?? Math.max(1, Math.floor(normRegion.w * srcW));
-    const sh = mapBox?.h ?? Math.max(1, Math.floor(normRegion.h * srcH));
+    const {x: sx, y: sy, w: sw, h: sh} = mapBox || MapFinder.fixedBox(normRegion, srcW, srcH);
     if (scanCanvas.width !== sw) scanCanvas.width = sw;
     if (scanCanvas.height !== sh) scanCanvas.height = sh;
     scanCtx.drawImage(src, sx, sy, sw, sh, 0, 0, sw, sh);
@@ -1241,28 +1296,15 @@ function readNumber(input, raw = input.value) {
   return Math.max(Number(input.min), Math.min(Number(input.max), Math.round(value)));
 }
 
-function isValidRegion(r) {
-  return (
-    !!r &&
-    ["x", "y", "w", "h"].every((k) => Number.isFinite(r[k])) &&
-    r.w > 0 &&
-    r.h > 0 &&
-    r.x >= 0 &&
-    r.y >= 0 &&
-    r.x + r.w <= 1.0001 &&
-    r.y + r.h <= 1.0001
-  );
-}
-
 function saveSettings() {
-  // 자동 인식은 공유할 때마다 다시 찾고, 드래그한 영역만 비율로 저장한다.
   const data = {
     color: targetRgb.slice(),
     detector: aiMode ? "ai" : "color",
     interval: modeIntervals.color,
     aiInterval: modeIntervals.ai,
     aiMinScore,
-    region: useDefaultRegion ? null : normRegion,
+    autoTrack: useDefaultRegion,
+    region: savedRegion,
     highlight: highlightPixels.checked,
   };
   for (const [key, id] of Object.entries(NUMBER_FIELDS)) {
@@ -1304,11 +1346,10 @@ function loadSettings() {
   }
   applySettings({ ...DEFAULTS, ...(saved || {}) });
   highlightPixels.checked = saved?.highlight !== false;
-  if (saved && isValidRegion(saved.region)) {
-    useDefaultRegion = false;
-    normRegion = saved.region;
-    regionInfo.textContent = "직접 지정 · 저장된 영역 (공유 시작 시 적용)";
-  }
+  useDefaultRegion = saved?.autoTrack === true;
+  savedRegion = MapFinder.validRegion(saved?.region) ? saved.region : null;
+  normRegion = useDefaultRegion ? null : savedRegion;
+  if (normRegion) showFixedInfo();
 }
 
 document.getElementById("resetBtn").addEventListener("click", () => {
@@ -1318,10 +1359,12 @@ document.getElementById("resetBtn").addEventListener("click", () => {
 
   applySettings(DEFAULTS);
 
-  // 선택 영역 → 자동 인식
   highlightPixels.checked = true;
   renderPreview();
+  useDefaultRegion = false;
+  savedRegion = null;
   resetRegion();
+  findPending = !!stream;
   if (stream) scanFrame();
 
   // 스포이드 모드 해제 + 스캔 간격 재적용

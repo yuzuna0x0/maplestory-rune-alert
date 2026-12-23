@@ -36,10 +36,10 @@
       }
     </script>
     <link rel="icon" href="./assets/guide-face.svg" type="image/svg+xml" sizes="any" />
-    <link rel="stylesheet" href="./common/ui.css" />
-    <link rel="stylesheet" href="./rune/luna.css" />
+    <link rel="stylesheet" href="./common/common-ui.css" />
+    <link rel="stylesheet" href="./rune/rune-alert.css" />
     <link rel="stylesheet" href="./tutorial/tutorial.css" />
-    <link rel="stylesheet" href="./auction/auction.css" />
+    <link rel="stylesheet" href="./auction/auction-calculator.css" />
   </head>
   <body class="luna">
     <header class="bar">
@@ -209,23 +209,26 @@
               </div>
             </div>
             <div class="region-row">
-              <p id="regionInfo">미니맵을 자동으로 찾아요.</p>
-              <button id="defaultRegionBtn" class="small ghost" title="미니맵 자동 인식 시작">
-                <svg
-                  class="ico i-rotate-ccw"
-                  aria-hidden="true"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="1.8"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                >
-                  <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
-                  <path d="M3 3v5h5" />
-                </svg>
-                <span id="autoRegionLabel">자동 인식</span>
-              </button>
+              <p id="regionInfo" role="status">공유를 시작하면 미니맵을 찾아요.</p>
+              <div class="map-controls">
+                <button id="defaultRegionBtn" class="small ghost" title="미니맵을 한 번 찾아 영역 고정">
+                  <svg
+                    class="ico i-rotate-ccw"
+                    aria-hidden="true"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.8"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  >
+                    <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+                    <path d="M3 3v5h5" />
+                  </svg>
+                  <span id="autoRegionLabel">미니맵 찾기</span>
+                </button>
+                <label class="switch">자동 추적<input type="checkbox" role="switch" id="autoTrack" /></label>
+              </div>
             </div>
           </section>
           <section class="preview-panel">
@@ -1098,7 +1101,7 @@
           <div>
             <h3>미니맵 영역 지정하기</h3>
             <p>
-              공유를 시작하면 미니맵 테두리를 자동으로 찾아요. 잘못 찾았다면 미니맵 안쪽을 드래그하세요. ‘자동 인식’을 누르면 다시 찾아요.
+              처음 공유할 때 미니맵을 한 번 찾아 영역을 고정해요. ‘미니맵 찾기’를 누르거나 공유 화면을 드래그해 다시 지정하세요. ‘자동 추적’을 켜면 맵 이동과 가림을 확인하고, ‘강제 재설정’을 누르면 미니맵을 즉시 다시 찾아요. 드래그하면 자동 추적이 꺼져요.
             </p>
           </div>
         </article>
@@ -1270,19 +1273,20 @@
     <canvas id="scanCanvas" hidden></canvas>
     <div id="notice" role="status" hidden></div>
     <audio id="alertAudio" preload="auto" src="./rune/alert.mp3"></audio>
-    <script src="./common/ui.js"></script>
-    <script src="./rune/minimap/search.js"></script>
-    <script src="./rune/minimap/geometry.js"></script>
-    <script src="./rune/minimap/frames.js"></script>
-    <script src="./rune/map_locate.js"></script>
-    <script src="./rune/model/weights.js?v=2.11"></script>
-    <script src="./rune/model/simbol.js"></script>
-    <script src="./rune/model/rune-net.js"></script>
-    <script src="./rune/model/shape.js"></script>
+    <script src="./common/common-ui.js"></script>
+    <script src="./rune/minimap/minimap-finder.js"></script>
+    <script src="./rune/minimap/minimap-visibility.js"></script>
+    <script src="./rune/minimap/minimap-capture.js"></script>
+    <script src="./rune/minimap/minimap-worker.js"></script>
+    <script src="./rune/minimap/minimap-tracker.js"></script>
+    <script src="./rune/model/rune-weights.js?v=2.11"></script>
+    <script src="./rune/model/symbol.js"></script>
+    <script src="./rune/model/rune-detector.js"></script>
+    <script src="./rune/model/symbol-matcher.js"></script>
     <script src="./rune/rune-alert.js"></script>
-    <script src="./auction/auction-math.js"></script>
-    <script src="./auction/auction.js"></script>
-    <script defer src="./tutorial/assets/minimaps.js"></script>
+    <script src="./auction/auction-formula.js"></script>
+    <script src="./auction/auction-calculator.js"></script>
+    <script defer src="./tutorial/assets/minimap-examples.js"></script>
     <script defer src="./tutorial/tutorial.js"></script>
   </body>
 </html>

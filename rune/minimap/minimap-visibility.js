@@ -63,6 +63,26 @@ const MinimapGeometry=(()=>{
     const t=line(true,x,y-2,w),b=line(true,x,y+h+1,w);
     const l=line(false,y,x,h),r=line(false,y,x+w-1,h);
     if(!t&&!b&&!l&&!r)return null;
+    // A bright floor can fill the space between the two lower corners.
+    // If both sides merge into it, verify the three outside edges at
+    // fixed positions. A window extending beyond the frame fails this test.
+    if(!t&&!b&&l&&r&&l[1]===h&&r[1]===h&&aligned(l,r,pad)&&Math.min(l[0],r[0])>h*.6){
+      const start=Math.min(l[0],r[0]);
+      function outline(base,step,normal,n,limit=pad){
+        for(let d=-pad;d<=limit;d++){
+          let hits=0;
+          for(let i=0,k=base+d*normal;i<n;i++,k+=step){
+            if(pale(k)&&!pale(k+normal)&&!pale(k+3*normal))hits++;
+          }
+          if(hits>=n*.80)return true;
+        }
+        return false;
+      }
+      const first=(y+start)*width+x;
+      if(x>=pad+3&&x+w+pad+3<=width&&y+h+pad+3<=height&&
+         outline(4*first,4*width,-4,h-start)&&outline(4*(first+w-1),4*width,4,h-start)&&
+         outline(4*((y+h+1)*width+x),4,4*width,w,pad-2))return null;
+    }
     return {image,area,pad,pale,line,t,b,l,r};
   }
 
