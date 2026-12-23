@@ -88,7 +88,7 @@ const mapTracker = MapFinder.createTracker(createMapWorker(() => {
 }));
 let mapBox = null, mapTimer = null;
 
-// AI and pixel detection share the original preview, timer and alert lifecycle.
+// Pattern and pixel detection share the original preview, timer and alert lifecycle.
 let aiMode = true;
 let aiReady = false;
 let aiResult = null;
@@ -114,6 +114,7 @@ function displayMode() {
   byId("colorMode").setAttribute("aria-pressed", String(!aiMode));
   for (const el of document.querySelectorAll("#panel0 [data-ai]")) el.hidden = !aiMode;
   for (const el of document.querySelectorAll("#panel0 [data-pixel]")) el.hidden = aiMode;
+  tutorialBtn.hidden = aiMode;
   eyedropBtn.hidden = aiMode;
   byId("colorHint").hidden = aiMode;
   aiHint.hidden = !aiMode;
@@ -149,7 +150,7 @@ async function prepareDetector() {
     byId("modelVersion").textContent = formatModelVersion(RuneModel.version);
     aiReady = true;
   } catch (err) {
-    console.warn("AI 모델 로드 실패", err);
+    console.warn("패턴 인식 모델 로드 실패", err);
     byId("modelError").hidden = false;
     byId("aiMode").disabled = true;
     selectDetector(false);
@@ -1237,7 +1238,7 @@ function scanFrame() {
     missCount = 0;
     return;
   }
-  // AI 모드는 실험실과 동일하게 9회 연속 누락까지 짧은 가림을 허용한다.
+  // 패턴 인식 모드는 실험실과 동일하게 9회 연속 누락까지 짧은 가림을 허용한다.
   if (aiMode ? aiResult.accepted : rawFound) {
     missCount = 0;
   } else if (prevFound) {

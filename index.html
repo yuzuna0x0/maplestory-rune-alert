@@ -158,7 +158,7 @@
               </svg>
               <span>공유 중지</span>
             </button>
-            <button id="tutorialBtn" aria-haspopup="dialog" aria-controls="tutorialDialog">
+            <button id="tutorialBtn" hidden aria-haspopup="dialog" aria-controls="tutorialDialog">
               <svg
                 class="ico i-play"
                 aria-hidden="true"
@@ -306,7 +306,7 @@
                     d="m15 6 3.4-3.4a2.1 2.1 0 1 1 3 3L18 9l.4.4a2.1 2.1 0 1 1-3 3l-3.8-3.8a2.1 2.1 0 1 1 3-3l.4.4Z"
                   />
                 </svg>
-                클릭해서 색상 선택
+                미리보기에서 룬 중앙 클릭
               </span>
             </div>
           </section>
@@ -373,11 +373,11 @@
             <div class="field">
               <span id="modeLabel">감지 방식</span>
               <div class="detector-choice" role="group" aria-labelledby="modeLabel">
-                <button id="aiMode" type="button" aria-pressed="true">AI <b id="modelVersion"></b></button>
+                <button id="aiMode" type="button" aria-pressed="true">패턴 <b id="modelVersion"></b></button>
                 <button id="colorMode" type="button" aria-pressed="false">색상</button>
               </div>
             </div>
-            <p id="modelError" role="status" hidden>AI 모델을 열 수 없어 색상 감지를 사용합니다.</p>
+            <p id="modelError" role="status" hidden>패턴 인식 모델을 불러올 수 없어 색상 모드로 전환했습니다.</p>
             <div class="field" data-ai>
               <label for="aiScoreInput">룬 일치도 기준</label>
               <div class="stepper">
@@ -1022,7 +1022,7 @@
           <svg class="ico" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6 18 18M18 6 6 18" /></svg>
         </button>
       </div>
-      <p id="colorHelpText">PC 환경에 따라 동일한 룬도 감지되는 색상이 조금씩 다를 수 있습니다. 정확한 감지를 위해 기본값 사용보다는 실제 룬이 나타났을 때 <strong>룬 알리미의 ‘감지 영역’ 미리보기에서 보라색 마름모의 중앙을 클릭하여 감지 색상을 직접 지정</strong>하시는 것을 권장합니다.</p>
+      <p id="colorHelpText">PC 환경에 따라 같은 룬도 색이 조금씩 다르게 잡힐 수 있습니다. 실제 룬이 나타나면 <strong>룬 알리미의 ‘감지 영역’ 미리보기에서 보라색 마름모 중앙을 클릭</strong>해 감지 색상을 지정해 주세요. 색상 오차는 빨강·초록·파랑(RGB) 각각에 적용되며 기본값은 ±5입니다. 이 설정은 색상 모드에서만 사용합니다.</p>
     </dialog>
     <dialog id="privacyInfo" aria-labelledby="privacyTitle">
       <div class="panel-head">
@@ -1075,11 +1075,8 @@
             <path d="M17 3h5v5" />
           </svg>
           <div>
-            <h3>게임 창 공유하기</h3>
-            <p>
-              PC에서 ‘화면 공유 시작’을 누른 뒤 메이플스토리 창을 선택하세요. 창 목록에서 게임이 보이지 않으면 창
-              모드로 바꿔 보세요.
-            </p>
+            <h3>메이플스토리 창을 공유하세요</h3>
+            <p><strong>화면 공유 시작</strong>을 누르고 게임 창을 선택하세요. 목록에 보이지 않으면 게임을 창 모드로 바꿔 보세요.</p>
           </div>
         </article>
         <article>
@@ -1099,10 +1096,13 @@
             <path d="M7 21H5a2 2 0 0 1-2-2v-2" />
           </svg>
           <div>
-            <h3>미니맵 영역 지정하기</h3>
-            <p>
-              처음에는 ‘자동 추적’이 켜져 있어요. 맵 이동과 가림을 자동으로 확인하고, ‘강제 재설정’을 누르면 미니맵을 즉시 다시 찾아요. 자동 추적을 끄거나 공유 화면에서 직접 드래그하면 영역이 고정돼요. 고정 상태에서는 ‘미니맵 찾기’로 다시 지정할 수 있어요.
-            </p>
+            <h3>민트색 테두리를 확인하세요</h3>
+            <p>처음에는 <strong>자동 추적</strong>이 켜져 있어요. 맵을 옮긴 뒤 테두리가 미니맵과 어긋나면 <strong>강제 재설정</strong>을 누르세요.</p>
+            <details>
+              <summary>미니맵이 가려지거나 위치가 맞지 않을 때</summary>
+              <p>미니맵이 일부 가려지면 그 안의 룬을 놓칠 수 있어요. <strong>미니맵 가려짐</strong>이 뜨면 감지가 잠시 멈춰요. 겹친 창을 옮겨 미니맵 전체가 보이게 해 주세요.</p>
+              <p>직접 지정하려면 룬 알리미의 <strong>공유 화면</strong>에서 미니맵 안쪽을 드래그하세요. 자동 추적이 꺼지고 영역이 고정돼요. <strong>미니맵 찾기</strong>를 누르면 한 번만 다시 찾아요.</p>
+            </details>
           </div>
         </article>
         <article>
@@ -1123,10 +1123,26 @@
             />
           </svg>
           <div>
-            <h3>감지 방식 선택하기</h3>
-            <p>AI 모드에서는 <strong>감지 영역</strong> 오른쪽 위에 현재 표식의 룬 일치도가 100점 만점으로 표시됩니다. 표식이 없으면 점수 대신 ‘—’가 표시됩니다. <strong>감지 설정 → 룬 일치도 기준</strong>에서 최소 점수를 1~99점으로 조절할 수 있습니다. 기본값은 80점입니다. 룬을 놓치면 기준을 조금 낮추고, 잘못된 알림이 잦으면 높여 보세요. 다른 아이콘과 모양이 더 잘 맞는 표식은 제외합니다.</p>
-            <p>색상 모드를 선택하면 직접 지정한 색상으로 감지합니다. PC 환경에 따라 동일한 룬도 감지되는 색상이 조금씩 다를 수 있습니다. 정확한 감지를 위해 기본값 사용보다는 실제 룬이 나타났을 때 <strong>룬 알리미의 ‘감지 영역’ 미리보기에서 보라색 마름모의 중앙을 클릭하여 감지 색상을 직접 지정</strong>하시는 것을 권장합니다.</p>
-            <p>일치한 픽셀은 청록색으로 표시됩니다. 룬을 놓치면 색상 오차를 5씩 높여 보십시오.</p>
+            <h3>패턴 인식은 색상 지정 없이 시작할 수 있어요</h3>
+            <p>룬 알리미는 <strong>제작자가 직접 학습시킨 패턴 인식 모델</strong>로 미니맵의 룬을 찾아요. 색이 비슷한 다른 아이콘과 구별하기 위해 표식의 모양과 밝기도 살펴요.</p>
+            <p>감지는 브라우저 안에서만 이뤄져요. 공유하신 화면은 외부로 보내거나 모델 학습에 쓰지 않아요.</p>
+            <p>기본 설정에서는 같은 위치의 룬 일치도가 <strong>3회 연속 80점 이상</strong>이면 알려 드려요.</p>
+            <details>
+              <summary>룬이 있는데 알림이 오지 않을 때</summary>
+              <p><strong>감지 영역</strong> 오른쪽 위의 점수와 아래 상태 문구를 확인하세요. 룬 일치도는 표식이 룬과 얼마나 닮았는지를 나타내요. 화면 색이 크게 달라지면 룬을 놓칠 수 있어요.</p>
+              <dl>
+                <dt>후보 없음 · —</dt><dd>미리보기에 룬이 보이는지 확인하세요. 후보가 없으면 기준 점수를 낮춰도 감지되지 않아요.</dd>
+                <dt>기준 미만</dt><dd>실제 룬의 점수를 보고 <strong>감지 설정 → 룬 일치도 기준</strong>을 조금 낮춰 보세요.</dd>
+                <dt>다른 표식</dt><dd>다른 아이콘과 더 비슷해 알림에서 제외됐어요. 실제 룬이라면 색상 모드로 확인해 보세요.</dd>
+              </dl>
+              <p>잘못된 알림이 잦으면 일치도 기준을 높이거나 <strong>알림 조건</strong>의 연속 감지 횟수를 늘려 보세요.</p>
+            </details>
+            <details>
+              <summary>색상 모드에서 내 화면에 맞추기</summary>
+              <p>PC마다 같은 룬도 색이 다르게 잡힐 수 있어요. <strong>감지 설정 → 색상</strong>을 선택한 뒤 실제 룬이 나타나면 <strong>룬 알리미의 ‘감지 영역’ 미리보기</strong>에서 보라색 마름모 중앙을 클릭하세요.</p>
+              <p><strong>감지 픽셀 표시</strong>를 켜면 일치한 픽셀이 청록색으로 보여요. 기본값은 RGB 각각 <strong>±5</strong>이고, <strong>5픽셀 이상</strong> 일치하면 알려 드려요. 픽셀이 부족하면 색상 오차를 조금씩 높여 보세요.</p>
+              <p>화면 공유 전에 색상 모드를 선택하면 <strong>색상 튜토리얼</strong>로 연습할 수 있어요. 공유 중에 색상 모드로 바꾸면 공유를 유지한 채 미리보기에서 바로 색을 고를 수 있어요. 색상 오차는 색상 모드에만 적용돼요.</p>
+            </details>
           </div>
         </article>
         <article>
@@ -1146,17 +1162,11 @@
             />
           </svg>
           <div>
-            <h3>알림 확인하기</h3>
-            <p>
-              AI 모드는 같은 위치에서 룬을 기본 3회 연속 감지하면 알려 드립니다. <strong>감지 설정 → 알림 조건</strong>에서 1~10회로 조절할 수 있습니다. 횟수를 줄이면 더 빨리 알려 주고, 늘리면 잠깐 나타난 표식에 덜 반응합니다. 색상 모드는 일치하는 픽셀이 설정한 개수 이상이면 알려 드립니다. ‘미니 창’을 누르면 별도의 창에서 상태와 남은 시간을
-              볼 수 있어요.
-            </p>
+            <h3>소리와 타이머를 확인하세요</h3>
+            <p><strong>알림음 → 미리 듣기</strong>로 볼륨을 확인하세요. 룬이 사라지면 타이머가 시작돼요. <strong>미니 창</strong>에서 감지 상태와 예상 남은 시간을 볼 수 있어요.</p>
           </div>
         </article>
-        <p class="hint">
-          설정과 선택한 알림음은 이 브라우저에만 저장돼요. 알림음 탭에서 ‘기본음 복원’을 누르면 저장한 소리 파일을
-          지울 수 있어요.
-        </p>
+        <p class="hint">설정과 선택한 알림음은 이 브라우저에 저장돼요. 공유 화면은 브라우저 안에서 분석하며 외부로 전송하지 않아요.</p>
         <a
           class="github-help"
           href="https://github.com/yuzuna0x0/yuzurenai#룬-알리미"

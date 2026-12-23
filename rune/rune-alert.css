@@ -1216,6 +1216,32 @@ body.luna.sharing #previewBox {
 #help .guide .hint {
   margin-top: 6px;
 }
+#help .guide details {
+  margin-top: 8px;
+  font-size: 14px;
+  line-height: 1.6;
+}
+#help .guide summary {
+  cursor: pointer;
+  color: var(--accent);
+  font-weight: 650;
+}
+#help .guide dl {
+  margin: 8px 0;
+}
+#help .guide dt {
+  margin-top: 6px;
+  font-weight: 650;
+}
+#help .guide dd {
+  margin: 0;
+  color: var(--muted);
+}
+#help .guide article > div {
+  min-width: 0;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
 @media (max-height: 740px) {
   #help {
     padding-block: 18px;
