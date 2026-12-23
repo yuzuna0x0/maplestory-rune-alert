@@ -50,7 +50,7 @@ let eyedropMode = false;
 let dragging = false;
 let dragStart = { x: 0, y: 0 };
 let normRegion = null;
-let useDefaultRegion = false;
+let useDefaultRegion = true;
 let savedRegion = null;
 let findPending = false, findFailed = false;
 let targetRgb = [212, 109, 240];
@@ -1346,7 +1346,7 @@ function loadSettings() {
   }
   applySettings({ ...DEFAULTS, ...(saved || {}) });
   highlightPixels.checked = saved?.highlight !== false;
-  useDefaultRegion = saved?.autoTrack === true;
+  useDefaultRegion = saved?.autoTrack !== false;
   savedRegion = MapFinder.validRegion(saved?.region) ? saved.region : null;
   normRegion = useDefaultRegion ? null : savedRegion;
   if (normRegion) showFixedInfo();
@@ -1361,10 +1361,9 @@ document.getElementById("resetBtn").addEventListener("click", () => {
 
   highlightPixels.checked = true;
   renderPreview();
-  useDefaultRegion = false;
+  useDefaultRegion = true;
   savedRegion = null;
   resetRegion();
-  findPending = !!stream;
   if (stream) scanFrame();
 
   // 스포이드 모드 해제 + 스캔 간격 재적용
