@@ -1009,18 +1009,15 @@
         <h2 id="auctionHelpTitle">관세 계산기 사용 가이드</h2>
         <button class="ghost close" aria-label="닫기"><svg class="ico" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m5 5 14 14M5 19 19 5" /></svg></button>
       </div>
-      <h3>같은 수량으로 비교하기</h3>
-      <p>가격은 개당 메소로 입력하세요. 150,000,000과 1억 5천만, 1.5억을 모두 인식합니다. 소수는 마지막 단위에만 쓸 수 있어요.</p>
-      <p>내 월드 단가만 입력하면 관세를 내고도 이득인 <strong>타 월드 구매 상한가</strong>와 필요 할인율을 보여 드려요. 상한가는 개당 가격이며, 아래 관세와 매물 총액은 그 가격에 구매할 때의 금액이에요. 1메소에 사도 이득이 없으면 ‘사지 마삼;;;’이 표시돼요.</p>
-      <p>타 월드 단가만 입력하면 관세 포함 실구매가와 내 월드 환산 단가를 볼 수 있어요. 두 단가를 모두 입력하면 손익을 비교해요.</p>
-      <p>100개를 한 번에 사면 100개 × 1회, 하나씩 사면 1개 × 100회로 입력하세요. 가운데 화살표로 두 값을 맞바꿀 수 있어요. 다른 판매자의 매물은 따로 계산하세요.</p>
-      <h3>관세와 이득 계산</h3>
-      <p>내 월드는 관세가 없습니다. 타 월드는 결제 건당 가격의 10%에 해당하는 메포를 내며 12월 23일부터 최소 1메포입니다. 매물 총액에 관세의 메소 가치를 더해 비교합니다.</p>
-      <p>내 월드보다 타 월드가 저렴하면 이득, 비싸면 손해입니다. 계산은 반올림 전 값으로 합니다. 구매 상한은 예상 관세를 적용한 정수 단가 기준입니다.</p>
-      <h3>메포 시세</h3>
-      <p>1억 메소당 메포를 직접 입력하세요. 기본값은 2,200메포입니다. 이 브라우저에 시세가 저장되며 초기화를 누르면 기본값으로 돌아갑니다.</p>
-      <p>옥션 관세 환산 비율은 매일 오전 10시에 갱신됩니다. 게임에서 직접 확인한 방식에 따라 결제 건마다 관세의 메포 소수점을 버립니다. 입력한 시세와 실제 환산 비율이 다르면 예상 관세가 달라질 수 있어요. 정확한 비교를 위해 결제창 관세를 입력하세요.</p>
-      <p class="sources"><a href="https://maplestory.nexon.com/Guide/N23GameInformation/Articles/394" target="_blank" rel="noopener noreferrer">메이플 옥션 공식 가이드</a> · <a href="https://maplestory.nexon.com/News/Update/818" target="_blank" rel="noopener noreferrer">12월 17일 업데이트</a> · <a href="https://maplestory.nexon.com/News/Notice/All/150706" target="_blank" rel="noopener noreferrer">12월 23일 최소 관세 변경</a></p>
+      <p>메포 시세를 맞추고, 알고 있는 단가만 입력하세요.</p>
+      <dl>
+        <dt>내 월드만</dt><dd>타 월드 구매 상한가와 필요 할인율</dd>
+        <dt>타 월드만</dt><dd>관세 포함 실구매가와 개당 가격</dd>
+        <dt>두 월드 모두</dt><dd>타 월드 구매 시 이득 또는 손해</dd>
+      </dl>
+      <h3>수량과 결제 횟수</h3>
+      <p>관세는 결제할 때마다 붙어요. 100개를 한 번에 사면 <strong>100개 × 1회</strong>, 하나씩 사면 <strong>1개 × 100회</strong>로 입력하세요.</p>
+      <p class="sources"><a href="https://github.com/yuzuna0x0/yuzurenai#관세-계산기" target="_blank" rel="noopener noreferrer">계산 기준과 예시 보기</a></p>
     </dialog>
     <dialog id="colorHelp" aria-labelledby="colorHelpTitle" aria-describedby="colorHelpText">
       <div class="panel-head">

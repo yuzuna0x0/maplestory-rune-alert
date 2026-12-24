@@ -167,7 +167,13 @@ main:has(> #auctionPanel:not([hidden])) > .resting-character {transform:none}
 #feeFormula {font-size:14px;font-weight:500;color:#c6c4d8}
 #feeAmount {display:inline-block;max-width:100%}
 #auctionPanel #threshold {margin-top:13px;white-space:pre-line}
-#auctionHelp h3 {margin:18px 0 7px;color:var(--accent)}
+#auctionHelp {word-break:keep-all;overflow-wrap:anywhere}
+#auctionHelp dl {display:grid;grid-template-columns:max-content 1fr;gap:8px 16px;margin:16px 0;padding-bottom:16px;border-bottom:1px solid var(--line);font-size:14px;line-height:1.5}
+#auctionHelp dt {color:var(--accent);font-weight:650}
+#auctionHelp dd {margin:0;color:#d0cfe2}
+#auctionHelp h3 {margin:0;font-size:15px}
+#auctionHelp strong {white-space:nowrap}
+#auctionHelp .sources {margin-top:16px}
 #auctionHelp p {font-size:14px;line-height:1.65;color:#d0cfe2;margin-top:6px}
 #auctionHelp a {color:var(--accent);text-underline-offset:3px}
 @media(max-width:960px) {
