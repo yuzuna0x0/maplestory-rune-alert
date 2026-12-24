@@ -240,3 +240,16 @@ main:has(> #auctionPanel:not([hidden])) > .resting-character {transform:none}
 @media(prefers-reduced-motion: reduce) {
   #verdict {transition:none}
 }
+
+.auction-min-table {margin-top:14px;background:var(--panel);border:1px solid #302f40;border-radius:8px;padding:var(--spacing)}
+.auction-min-table h3 {margin:0;color:var(--text);font-size:16px}
+.auction-min-table h3 small {font-size:12px;color:var(--muted);font-weight:500;margin-left:8px}
+.auction-min-table table {width:100%;border-collapse:collapse;table-layout:fixed;margin-top:12px;font-size:14px}
+.auction-min-table :is(th,td) {padding:7px 8px;border-bottom:1px solid var(--line);text-align:right;font-weight:500}
+.auction-min-table thead th {color:var(--muted);font-weight:600;font-size:13px}
+.auction-min-table tbody tr:last-child :is(th,td) {border-bottom:0}
+.auction-min-table .min-cap {color:var(--good);font-weight:650}
+.auction-min-table .min-no-gain {color:var(--muted)}
+.auction-min-table .min-discount {color:#d0cfe2}
+.auction-min-table thead th:nth-child(3) {width:28%}
+@media(max-width:515px){.auction-min-table table{font-size:13px}.auction-min-table :is(th,td){padding:6px 3px}.auction-min-table thead th{font-size:12px}}

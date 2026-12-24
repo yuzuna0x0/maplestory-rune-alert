@@ -896,7 +896,7 @@
         </h2>
         <div class="auction-tools">
           <button class="ghost small" id="sample">예시 넣기</button>
-          <button class="ghost small" id="clear" title="메포 시세를 유지하고 매물 정보만 초기화">
+          <button class="ghost small" id="clear" title="매물 정보와 메포 시세를 기본값으로 초기화">
             <svg class="ico" aria-hidden="true"><use href="#i-reset" /></svg>초기화
           </button>
         </div>
@@ -908,7 +908,7 @@
               <label for="rate"><svg class="ico" aria-hidden="true"><use href="#i-coin" /></svg>메포 시세</label>
               <span>1억 메소당</span>
               <div class="amount">
-                <input id="rate" value="2,300" inputmode="decimal" maxlength="14" aria-label="1억 메소당 메포 시세" aria-describedby="quote" />
+                <input id="rate" value="2,200" inputmode="decimal" maxlength="14" aria-label="1억 메소당 메포 시세" aria-describedby="quote" />
                 <span>메포</span>
               </div>
             </div>
@@ -965,7 +965,7 @@
           </div>
           <div class="auction-detail">
             <h3>
-              타 월드 계산 상세
+              <span id="auctionDetailTitle">타 월드 계산 상세</span>
               <img class="auction-mascot" data-pose="rest" src="./assets/resting-character.png" alt="" draggable="false" />
               <img class="auction-mascot" data-pose="loss" src="./auction/mascot-ghost.png" alt="" draggable="false" hidden />
               <img class="auction-mascot" data-pose="gain" src="./auction/mascot-flying.png" alt="" draggable="false" hidden />
@@ -980,6 +980,12 @@
           </div>
         </section>
       </div>
+      <section class="auction-min-table" aria-labelledby="minimumTitle">
+        <h3 id="minimumTitle">최소 관세 간편표 <small>낱개 구매</small></h3>
+        <p id="minimumInfo"></p>
+        <table><thead><tr><th scope="col">내 월드 가격</th><th scope="col">타 월드 구매 가격 상한가</th><th scope="col">필요 할인율</th></tr></thead><tbody id="minimumRows"></tbody></table>
+        <p>표시된 금액 이하로 타 월드에서 구매하면 이득이에요. 사지 마삼;;; 구간은 타 월드에서 이득인 매물이 없다는 뜻입니다. 필요 할인율은 내 월드 가격을 기준으로 올림해 표시합니다. 정확한 구매 기준은 메소 단위의 상한가입니다.</p>
+      </section>
       <footer>
         <p class="credits" lang="en">
           made by Codex with yuzuna0x0 &nbsp;|&nbsp;
@@ -1005,15 +1011,16 @@
       </div>
       <h3>같은 수량으로 비교하기</h3>
       <p>가격은 개당 메소로 입력하세요. 150,000,000과 1억 5천만, 1.5억을 모두 인식합니다. 소수는 마지막 단위에만 쓸 수 있어요.</p>
-      <p>타 월드 단가만 입력하면 관세를 포함한 실구매가와 내 월드 기준 개당 가격을 볼 수 있어요. 내 월드 단가도 입력하면 손익을 비교합니다.</p>
+      <p>내 월드 단가만 입력하면 관세를 내고도 이득인 <strong>타 월드 구매 상한가</strong>와 필요 할인율을 보여 드려요. 상한가는 개당 가격이며, 아래 관세와 매물 총액은 그 가격에 구매할 때의 금액이에요. 1메소에 사도 이득이 없으면 ‘사지 마삼;;;’이 표시돼요.</p>
+      <p>타 월드 단가만 입력하면 관세 포함 실구매가와 내 월드 환산 단가를 볼 수 있어요. 두 단가를 모두 입력하면 손익을 비교해요.</p>
       <p>100개를 한 번에 사면 100개 × 1회, 하나씩 사면 1개 × 100회로 입력하세요. 가운데 화살표로 두 값을 맞바꿀 수 있어요. 다른 판매자의 매물은 따로 계산하세요.</p>
       <h3>관세와 이득 계산</h3>
-      <p>내 월드는 관세가 없습니다. 타 월드는 결제 건당 가격의 10%에 해당하는 메포를 내며 최소 10메포입니다. 매물 총액에 관세의 메소 가치를 더해 비교합니다.</p>
+      <p>내 월드는 관세가 없습니다. 타 월드는 결제 건당 가격의 10%에 해당하는 메포를 내며 12월 23일부터 최소 1메포입니다. 매물 총액에 관세의 메소 가치를 더해 비교합니다.</p>
       <p>내 월드보다 타 월드가 저렴하면 이득, 비싸면 손해입니다. 계산은 반올림 전 값으로 합니다. 구매 상한은 예상 관세를 적용한 정수 단가 기준입니다.</p>
       <h3>메포 시세</h3>
-      <p>1억 메소당 메포를 직접 입력하세요. 기본값은 2,300메포입니다. 이 브라우저에는 시세만 저장되며 초기화를 눌러도 시세는 유지됩니다.</p>
-      <p>옥션 관세 환산 비율은 매일 오전 10시에 갱신됩니다. 입력한 시세나 소수점 처리에 따라 예상 관세가 달라질 수 있으니 정확한 비교는 결제창 관세를 입력하세요.</p>
-      <p class="sources"><a href="https://maplestory.nexon.com/Guide/N23GameInformation/Articles/394" target="_blank" rel="noopener noreferrer">메이플 옥션 공식 가이드</a> · <a href="https://maplestory.nexon.com/News/Update/818" target="_blank" rel="noopener noreferrer">12월 17일 업데이트</a></p>
+      <p>1억 메소당 메포를 직접 입력하세요. 기본값은 2,200메포입니다. 이 브라우저에 시세가 저장되며 초기화를 누르면 기본값으로 돌아갑니다.</p>
+      <p>옥션 관세 환산 비율은 매일 오전 10시에 갱신됩니다. 게임에서 직접 확인한 방식에 따라 결제 건마다 관세의 메포 소수점을 버립니다. 입력한 시세와 실제 환산 비율이 다르면 예상 관세가 달라질 수 있어요. 정확한 비교를 위해 결제창 관세를 입력하세요.</p>
+      <p class="sources"><a href="https://maplestory.nexon.com/Guide/N23GameInformation/Articles/394" target="_blank" rel="noopener noreferrer">메이플 옥션 공식 가이드</a> · <a href="https://maplestory.nexon.com/News/Update/818" target="_blank" rel="noopener noreferrer">12월 17일 업데이트</a> · <a href="https://maplestory.nexon.com/News/Notice/All/150706" target="_blank" rel="noopener noreferrer">12월 23일 최소 관세 변경</a></p>
     </dialog>
     <dialog id="colorHelp" aria-labelledby="colorHelpTitle" aria-describedby="colorHelpText">
       <div class="panel-head">

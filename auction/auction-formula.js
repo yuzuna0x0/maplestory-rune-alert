@@ -4,28 +4,46 @@
 const HUNDRED_MILLION = 100000000n;
 const scale = HUNDRED_MILLION * 100n;
 
+// 게임에서 확인한 방식대로 결제 건마다 메포 소수점을 버린 뒤 최소 1메포를 적용한다.
+function estimatedFee(each, rate100) {
+  const points = each * rate100 / (10n * scale);
+  return points > 1n ? points : 1n;
+}
+function minFeeThreshold(rate100) { return (20n * scale - 1n) / rate100; }
+
+// 같은 결제를 반복하면 양쪽 비용이 함께 늘어나므로 한 번의 결제만 비교한다.
+function maxAwayUnit(home, qty, rate100, actual) {
+  let low = 0n, high = home;
+  const budget = home * qty * rate100;
+  while (low < high) {
+    const mid = (low + high + 1n) / 2n;
+    const each = mid * qty;
+    const fee = actual ?? estimatedFee(each, rate100);
+    if (each * rate100 + fee * scale < budget) low = mid;
+    else high = mid - 1n;
+  }
+  return low;
+}
+
 function calculate({price, qty, times, rate100, home, actual}) {
+  const cap = home === null ? null : maxAwayUnit(home, qty, rate100, actual);
+  // 타 월드 단가를 비운 경우에만 상한가로 매물 총액과 관세를 계산한다.
+  const unitPrice = price ?? cap;
+  if (!unitPrice) return null;
   const count = qty * times;
   const local = home === null ? null : home * count;
-  const each = price * qty;
+  const each = unitPrice * qty;
   const base = each * times;
   const feeDen = 10n * scale;
-  const minimum = each * rate100 <= 10n * feeDen;
-  const feeNum = actual !== null ? actual * feeDen :
-    minimum ? 10n * feeDen : each * rate100;
+  const points = actual ?? estimatedFee(each, rate100);
+  const minimum = points === 1n;
+  const feeNum = points * feeDen;
   const den = 10n * rate100;
   const extra = feeNum * times;
   const total = base * den + extra;
   const diff = local === null ? null : local * den - total;
-  let maxPrice = null;
-  if (local !== null) {
-    // 동률 제외. 최소 관세와 비례 관세 조건을 모두 만족하는 정수 상한.
-    const afterMin = local * rate100 - 10n * scale * times;
-    const a = afterMin > 0n ? (afterMin - 1n) / rate100 : 0n;
-    const b = (local * 10n - 1n) / 11n;
-    maxPrice = a < b ? a : b;
-  }
-  return {count, base, local, minimum, feeNum, feeDen, den, extra, total, diff, maxPrice};
+  const maxPrice = cap === null ? null : cap * count;
+  return {count, base, local, minimum, feeNum, feeDen, den, extra, total, diff, cap, maxPrice};
 }
 
 function digits(s) {
